@@ -778,5 +778,113 @@
   "Leyendo volumen: %d/%d": {
     "en": "Reading volume: %d/%d",
     "it": "Lettura volume: %d/%d"
+  },
+  "1 · Cargar CT": {
+    "en": "1 · Load CT",
+    "it": "1 · Carica CT"
+  },
+  "2 · Logs y muestra": {
+    "en": "2 · Logs and specimen",
+    "it": "2 · Log e campione"
+  },
+  "3 · Referencias": {
+    "en": "3 · References",
+    "it": "3 · Riferimenti"
+  },
+  "4 · Comprobar": {
+    "en": "4 · Check",
+    "it": "4 · Verifica"
+  },
+  "5 · Exportar": {
+    "en": "5 · Export",
+    "it": "5 · Esporta"
+  },
+  "3 · Calibrar las capas": {
+    "en": "3 · Calibrate layers",
+    "it": "3 · Calibra strati"
+  },
+  "Indique el número total de capas. Después identifique dos cortes CT y asigne a cada uno su número de capa del log. Las demás posiciones se calculan con espaciado regular.": {
+    "en": "Enter the total layer count. Identify two CT slices and assign each its log layer number. All other positions are calculated with regular spacing.",
+    "it": "Indica il numero totale di strati. Identifica due sezioni CT e assegna a ciascuna il numero di strato del log. Le altre posizioni sono calcolate con spaziatura regolare."
+  },
+  "Datos del objeto · Extensión X/Y automática": {
+    "en": "Object data · Automatic X/Y extent",
+    "it": "Dati oggetto · Estensione X/Y automatica"
+  },
+  "Contraste del CT": {
+    "en": "CT contrast",
+    "it": "Contrasto CT"
+  },
+  "2 · Logs y zona de la muestra": {
+    "en": "2 · Logs and specimen region",
+    "it": "2 · Log e zona del campione"
+  },
+  "4 · Comprobar otra capa": {
+    "en": "4 · Check another layer",
+    "it": "4 · Verifica un altro strato"
+  },
+  "Elija arriba una capa distinta de las dos referencias. Compare el corte CT calculado con los pulsos del log. Si las formas no corresponden, vuelva al paso 3 y ajuste las referencias.": {
+    "en": "Select a layer above that differs from both references. Compare the calculated CT slice with the log pulses. If the shapes do not match, return to step 3 and adjust the references.",
+    "it": "Scegli in alto uno strato diverso dai due riferimenti. Confronta la sezione CT calcolata con gli impulsi del log. Se le forme non corrispondono, torna al passo 3 e correggi i riferimenti."
+  },
+  "La comprobación es visual: el programa no confirma automáticamente que ambas formas correspondan a la misma capa.": {
+    "en": "This is a visual check: the program does not automatically confirm that both shapes correspond to the same layer.",
+    "it": "La verifica è visiva: il programma non conferma automaticamente che le due forme corrispondano allo stesso strato."
+  },
+  "Anterior": {
+    "en": "Previous",
+    "it": "Indietro"
+  },
+  "Siguiente": {
+    "en": "Next",
+    "it": "Avanti"
+  },
+  "Capa a comprobar": {
+    "en": "Layer to check",
+    "it": "Strato da verificare"
+  },
+  "5 · Exportar resultados": {
+    "en": "5 · Export results",
+    "it": "5 · Esporta risultati"
+  },
+  "Paso 1 de 5 · Cargue el proyecto VGL y seleccione el volumen de la muestra. Después pulse Siguiente.": {
+    "en": "Step 1 of 5 · Load the VGL project and select the specimen volume. Then click Next.",
+    "it": "Passo 1 di 5 · Carica il progetto VGL e seleziona il volume del campione. Poi premi Avanti."
+  },
+  "Paso 2 de 5 · Seleccione los logs y revise la zona de la muestra en coordenadas de máquina. Puede generar todas las figuras de pulsos aquí.": {
+    "en": "Step 2 of 5 · Select the logs and check the specimen region in machine coordinates. You can generate all pulse figures here.",
+    "it": "Passo 2 di 5 · Seleziona i log e controlla la zona del campione in coordinate macchina. Qui puoi generare tutte le figure degli impulsi."
+  },
+  "Paso 3 de 5 · Elija una capa del log, recorra la Z del CT hasta reconocerla y guarde la referencia 1. Repita con otra capa, guarde la referencia 2 y pulse Aplicar numeración de capas.": {
+    "en": "Step 3 of 5 · Choose a log layer, browse CT Z until you recognize it and save reference 1. Repeat for another layer, save reference 2 and click Apply layer numbering.",
+    "it": "Passo 3 di 5 · Scegli uno strato del log, esplora Z nel CT fino a riconoscerlo e salva il riferimento 1. Ripeti con un altro strato, salva il riferimento 2 e premi Applica numerazione degli strati."
+  },
+  "Paso 4 de 5 · Elija una tercera capa en «Capa a comprobar». Compare el corte CT calculado con los pulsos del log para revisar el ajuste.": {
+    "en": "Step 4 of 5 · Select a third layer in “Layer to check”. Compare the calculated CT slice with the log pulses to check the fit.",
+    "it": "Passo 4 di 5 · Scegli un terzo strato in «Strato da verificare». Confronta la sezione CT calcolata con gli impulsi del log per verificare l’adattamento."
+  },
+  "Paso 5 de 5 · Revise la numeración y la carpeta de salida. Pulse Exportar capas y siga el progreso en la barra inferior.": {
+    "en": "Step 5 of 5 · Review layer numbering and the output folder. Click Export layers and follow progress in the bottom bar.",
+    "it": "Passo 5 di 5 · Controlla la numerazione e la cartella di destinazione. Premi Esporta strati e segui l’avanzamento nella barra in basso."
+  },
+  "Dos referencias identificadas": {
+    "en": "Two identified references",
+    "it": "Due riferimenti identificati"
+  },
+  "Distribución geométrica sin referencias": {
+    "en": "Geometric spacing without references",
+    "it": "Distribuzione geometrica senza riferimenti"
+  },
+  "Se procesarán las capas 1 a %d.": {
+    "en": "Layers 1 to %d will be processed.",
+    "it": "Saranno elaborati gli strati da 1 a %d."
+  },
+  "Numeración: %s.": {
+    "en": "Numbering: %s.",
+    "it": "Numerazione: %s."
+  },
+  "Las capas fuera del CT se registran en el CSV sin imagen.": {
+    "en": "Layers outside the CT are recorded in the CSV without images.",
+    "it": "Gli strati esterni al CT vengono registrati nel CSV senza immagini."
   }
 }

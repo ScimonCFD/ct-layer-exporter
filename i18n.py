@@ -43,6 +43,7 @@ def translate(text,language=None,_depth=0):
     language=language or _language
     if language=='es' or not text or _depth>4:return text
     if text in CATALOG:return CATALOG[text][language]
+    if '\n' in text:return '\n'.join(translate(line,language,_depth+1) for line in text.split('\n'))
     for source,pattern in _TEMPLATES:
         match=pattern.fullmatch(text)
         if match:return _render(source,match,language,_depth)

@@ -159,6 +159,39 @@ class LayerRangeGuiTests(unittest.TestCase):
             self.assertEqual(w.two_panels.count(),3)
             self.assertFalse(w.pulse_image.pixmap().isNull())
 
+    def test_workflow_navigation_preserves_calibration_and_summarizes_export(self):
+        w=self.window
+        w.set_references([{'layer':101,'z_mm':-1},{'layer':766,'z_mm':2}])
+        w.slice_z.setValue(1.2)
+        before=w.get_settings().__dict__.copy()
+        for step in range(5):
+            w.step_buttons[step].click()
+            self.assertEqual(w.workflow_pages.currentIndex(),step)
+            self.assertEqual(w.workflow_step,step)
+            self.assertEqual(sum(b.isChecked() for b in w.step_buttons),1)
+            self.assertEqual(w.previous_step.isEnabled(),step>0)
+            self.assertEqual(w.next_step.isEnabled(),step<4)
+            self.assertEqual(w.compare_controls.isHidden(),step!=3)
+            self.assertEqual(w.get_settings().__dict__,before)
+            self.assertAlmostEqual(w.manual_z,1.2)
+        self.assertIn('capa 101 → Z -1.000000 mm',w.export_summary.text())
+        self.assertIn('capa 766 → Z 2.000000 mm',w.export_summary.text())
+        w.previous_step.click();w.preview_layer.setValue(158)
+        self.assertEqual(w.pulse_layer.value(),158)
+        self.assertIsNone(w.manual_z)
+        self.assertAlmostEqual(w.current_cut()[0].z(158),w.get_settings().z(158))
+
+    def test_workflow_instructions_follow_selected_language(self):
+        w=self.window
+        with patch('app.save_language'):
+            try:
+                for code,prefix,next_label in [('en','Step 3 of 5','Next'),('it','Passo 3 di 5','Avanti')]:
+                    w.language_selector.setCurrentIndex(w.language_selector.findData(code));w.go_to_step(2)
+                    self.assertTrue(w.step_instruction.text().startswith(prefix))
+                    self.assertEqual(w.next_step.text(),next_label)
+                    self.assertEqual(w.workflow_step,2)
+            finally:w.language_selector.setCurrentIndex(w.language_selector.findData('es'))
+
     def test_switching_object_clears_reference_calibration(self):
         w=self.window
         w.set_references([{'layer':158,'z_mm':-1},{'layer':766,'z_mm':2}])

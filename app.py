@@ -13,7 +13,7 @@ from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer
 from PySide6.QtGui import QPixmap, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QFormLayout, QLineEdit, QPushButton, QFileDialog, QComboBox, QDoubleSpinBox,
-    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar, QSlider)
+    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar, QSlider, QStackedWidget)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
                     comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy, with_references)
@@ -26,6 +26,16 @@ from i18n import LANGUAGES, load_language, save_language, set_language
 from localized_widgets import QLabel, QProgressBar, QFileDialog, QMessageBox, retranslate, install_qt_language
 
 DEFAULT_PROJECT = os.environ.get('CT_EXPORT_PROJECT','')
+
+
+class WorkflowPages(QStackedWidget):
+    """Let the scroll area size each step using only its visible page."""
+    def sizeHint(self):
+        return self.currentWidget().sizeHint() if self.currentWidget() else super().sizeHint()
+    def minimumSizeHint(self):
+        return self.currentWidget().minimumSizeHint() if self.currentWidget() else super().minimumSizeHint()
+    def setCurrentIndex(self,index):
+        super().setCurrentIndex(index);self.updateGeometry()
 
 
 class Worker(QThread):
@@ -76,11 +86,18 @@ class Window(QWidget):
         self.pulse_timer=QTimer(self);self.pulse_timer.setSingleShot(True);self.pulse_timer.timeout.connect(self.refresh_pulses)
         self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
         self.fields = {}
+        self.workflow_step=0
         main = QVBoxLayout(self)
         language_row=QHBoxLayout();language_row.addStretch();language_row.addWidget(QLabel('Idioma / Language / Lingua'))
         self.language_selector=QComboBox();self.language_selector.setProperty('language_selector',True)
         for code,name in LANGUAGES.items():self.language_selector.addItem(name,code)
         self.language_selector.setCurrentIndex(list(LANGUAGES).index(self.language));language_row.addWidget(self.language_selector);main.addLayout(language_row)
+        self.step_buttons=[];step_row=QHBoxLayout()
+        for index,title in enumerate(['1 · Cargar CT','2 · Logs y muestra','3 · Referencias','4 · Comprobar','5 · Exportar']):
+            button=QPushButton(title);button.setCheckable(True);button.setStyleSheet('QPushButton{padding:8px;} QPushButton:checked{background:#d5e9fb;color:#123b60;font-weight:bold;border:2px solid #367bb5;}')
+            button.clicked.connect(lambda checked=False,i=index:self.go_to_step(i));step_row.addWidget(button);self.step_buttons.append(button)
+        main.addLayout(step_row)
+        self.step_instruction=QLabel();self.step_instruction.setWordWrap(True);self.step_instruction.setStyleSheet('padding:8px;background:#eaf2fa;color:#163652;');main.addWidget(self.step_instruction)
         self.banner = QLabel('Origen automático: capa 1 en el inicio del volumen CT. Compruebe sentido y cobertura; el volumen puede contener aire o recortes.')
         self.banner.setWordWrap(True)
         self.banner.setStyleSheet('background:#fff1cc;color:#4d3900;padding:10px;')
@@ -90,6 +107,10 @@ class Window(QWidget):
         left = QWidget(); layout = QVBoxLayout(left)
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(left)
         split.addWidget(scroll)
+        self.workflow_pages=WorkflowPages();self.step_layouts=[]
+        for _ in range(5):
+            page=QWidget();page_layout=QVBoxLayout(page);page_layout.setContentsMargins(0,0,0,0);self.step_layouts.append(page_layout);self.workflow_pages.addWidget(page)
+        layout.addWidget(self.workflow_pages)
         source = QGroupBox('1 · Cargar objeto CT'); form = QFormLayout(source)
         self.project = QLineEdit(DEFAULT_PROJECT)
         b = QPushButton('Cargar .vgl…'); b.clicked.connect(self.browse_project)
@@ -100,11 +121,11 @@ class Window(QWidget):
         self.objects.setProperty('i18n_data_items',True)
         form.addRow('Objeto', self.objects)
         self.info = QLabel('Seleccione un proyecto VGL con sus datos [vg-data].'); self.info.setWordWrap(True); form.addRow(self.info)
-        layout.addWidget(source)
-        layers = QGroupBox('2 · Capas y altura'); form = QFormLayout(layers)
-        range_note=QLabel('La exportación incluye las capas 1 a N. La capa 1 se sitúa en el extremo inicial del CT.');range_note.setWordWrap(True);form.addRow(range_note)
+        self.step_layouts[0].addWidget(source)
+        layers = QGroupBox('3 · Calibrar las capas'); form = QFormLayout(layers)
+        range_note=QLabel('Indique el número total de capas. Después identifique dos cortes CT y asigne a cada uno su número de capa del log. Las demás posiciones se calculan con espaciado regular.');range_note.setWordWrap(True);form.addRow(range_note)
         self.extent_field=QLineEdit();self.extent_field.setReadOnly(True);form.addRow('Extensión Z del CT (mm)',self.extent_field)
-        self.total_layers=QSpinBox();self.total_layers.setRange(2,100000);self.total_layers.setValue(766);form.addRow('Número total de capas',self.total_layers)
+        self.total_layers=QSpinBox();self.total_layers.setRange(2,100000);self.total_layers.setValue(766)
         self.calculated_field=QLineEdit();self.calculated_field.setReadOnly(True);form.addRow('Altura por capa calculada',self.calculated_field)
         self.coverage=QLabel('Cargue un volumen para calcular la cobertura.');self.coverage.setWordWrap(True);form.addRow(self.coverage)
         self.number(form,'layer_step','Altura esperada de capa (mm)',.03,6,minimum=.000001)
@@ -119,16 +140,19 @@ class Window(QWidget):
         form.addRow('Sentido de fabricación',self.direction)
         self.number(form,'pixel','Paso del píxel (mm)',.015913,6,minimum=.001)
         self.byte_order=QComboBox(); self.byte_order.addItem('Little endian (usado en la prueba)','little');self.byte_order.addItem('Big endian','big');form.addRow('Bytes del volumen',self.byte_order)
-        layout.addWidget(layers)
-        align = QGroupBox('3 · Extensión X/Y automática'); form=QFormLayout(align)
+        self.step_layouts[2].addWidget(layers)
+        align = QGroupBox('Datos del objeto · Extensión X/Y automática'); form=QFormLayout(align)
         self.xy_fields={}
         for key,label in [('xmin','X mínima (mm)'),('xmax','X máxima (mm)'),('ymin','Y mínima (mm)'),('ymax','Y máxima (mm)')]:
             w=QLineEdit();w.setReadOnly(True);self.xy_fields[key]=w;form.addRow(label,w)
         self.xy_note=QLabel('Se calcularán los límites del volumen al cargar el objeto.');self.xy_note.setWordWrap(True);form.addRow(self.xy_note)
-        layout.addWidget(align)
-        contrast=QGroupBox('4 · Visualización y logs');form=QFormLayout(contrast)
+        self.step_layouts[0].addWidget(align)
+        contrast=QGroupBox('Contraste del CT');form=QFormLayout(contrast)
         self.number(form,'black','Negro (intensidad)',2700,0,minimum=0)
         self.number(form,'white','Blanco (intensidad)',8000,0,minimum=1)
+        self.step_layouts[2].addWidget(contrast)
+        logs_group=QGroupBox('2 · Logs y zona de la muestra');form=QFormLayout(logs_group)
+        form.addRow('Número total de capas',self.total_layers)
         self.logs=QLineEdit(str(ROOT/'raw data')); b=QPushButton('Elegir…');b.clicked.connect(self.browse_logs)
         row=QHBoxLayout();row.addWidget(self.logs);row.addWidget(b);form.addRow('Carpeta logs',row)
         self.pulse_roi_fields=[]
@@ -137,16 +161,22 @@ class Window(QWidget):
             field=QDoubleSpinBox();field.setDecimals(4);field.setRange(-100000,100000);field.setValue(value);field.setKeyboardTracking(False)
             self.pulse_roi_fields.append(field);form.addRow(label,field)
         self.pulse_export_btn=QPushButton('Generar figuras de todas las capas');self.pulse_export_btn.clicked.connect(self.export_pulses);form.addRow(self.pulse_export_btn)
-        self.comparisons=QCheckBox('Guardar CT + puntos + superposición para cada capa');self.comparisons.setChecked(True);form.addRow(self.comparisons)
         figbtn=QPushButton('Abrir figura existente de la capa');figbtn.clicked.connect(self.open_reference);form.addRow(figbtn)
-        layout.addWidget(contrast)
+        self.step_layouts[1].addWidget(logs_group)
+        verification=QGroupBox('4 · Comprobar otra capa');vf=QVBoxLayout(verification)
+        note=QLabel('Elija arriba una capa distinta de las dos referencias. Compare el corte CT calculado con los pulsos del log. Si las formas no corresponden, vuelva al paso 3 y ajuste las referencias.');note.setWordWrap(True);vf.addWidget(note)
+        note=QLabel('La comprobación es visual: el programa no confirma automáticamente que ambas formas correspondan a la misma capa.');note.setWordWrap(True);vf.addWidget(note)
+        self.step_layouts[3].addWidget(verification)
+        self.export_summary=QLabel();self.export_summary.setWordWrap(True)
+        navigation=QHBoxLayout();self.previous_step=QPushButton('Anterior');self.previous_step.clicked.connect(lambda:self.go_to_step(self.workflow_step-1));navigation.addWidget(self.previous_step)
+        self.next_step=QPushButton('Siguiente');self.next_step.clicked.connect(lambda:self.go_to_step(self.workflow_step+1));navigation.addWidget(self.next_step);layout.addLayout(navigation)
         self.save_cfg=QPushButton('Guardar configuración…');self.save_cfg.clicked.connect(self.save_settings)
         self.load_cfg=QPushButton('Cargar configuración…');self.load_cfg.clicked.connect(self.load_settings)
         row=QHBoxLayout();row.addWidget(self.save_cfg);row.addWidget(self.load_cfg);layout.addLayout(row)
         layout.addStretch()
         right=QWidget();rl=QVBoxLayout(right);split.addWidget(right);split.setSizes([510,890])
-        row=QHBoxLayout();self.preview_layer=QSpinBox();self.preview_layer.setRange(1,self.total_layers.value());self.preview_layer.setValue(1);row.addWidget(QLabel('Capa a comparar'));row.addWidget(self.preview_layer)
-        self.preview_btn=QPushButton('Vista previa');self.preview_btn.clicked.connect(self.preview);row.addWidget(self.preview_btn);rl.addLayout(row)
+        self.compare_controls=QWidget();row=QHBoxLayout(self.compare_controls);row.setContentsMargins(0,0,0,0);self.preview_layer=QSpinBox();self.preview_layer.setRange(1,self.total_layers.value());self.preview_layer.setValue(1);row.addWidget(QLabel('Capa a comprobar'));row.addWidget(self.preview_layer)
+        self.preview_btn=QPushButton('Vista previa');self.preview_btn.clicked.connect(self.preview);row.addWidget(self.preview_btn);rl.addWidget(self.compare_controls)
         self.tabs=QTabWidget();rl.addWidget(self.tabs,1)
         viewer_page=QWidget();vp=QVBoxLayout(viewer_page)
         controls=QHBoxLayout();self.mesh_threshold=QDoubleSpinBox();self.mesh_threshold.setRange(0,65535);self.mesh_threshold.setValue(3900);controls.addWidget(QLabel('Umbral superficie 3D'));controls.addWidget(self.mesh_threshold)
@@ -189,11 +219,17 @@ class Window(QWidget):
         self.image=QLabel('Cargue un objeto y pulse «Vista previa».');self.image.setAlignment(Qt.AlignCenter);self.image.setMinimumSize(400,300);self.image.setStyleSheet('background:#20242a;color:#dbe2ec;');sl.addWidget(self.image,1)
         self.tabs.addTab(slices,'Corte y comparación')
         self.caption=QLabel('Los puntos son coordenadas demandadas registradas por la máquina; no son una medición del material fundido.');self.caption.setWordWrap(True);rl.addWidget(self.caption)
-        row=QHBoxLayout();self.output=QLineEdit(str(ROOT/'ct_export'/'exportacion_gui'));b=QPushButton('Elegir salida…');b.clicked.connect(self.browse_output);row.addWidget(self.output);row.addWidget(b);rl.addLayout(row)
-        row=QHBoxLayout();self.export_btn=QPushButton('Exportar capas');self.export_btn.clicked.connect(self.export);self.cancel_btn=QPushButton('Cancelar');self.cancel_btn.setEnabled(False);self.cancel_btn.clicked.connect(self.cancel);row.addWidget(self.export_btn);row.addWidget(self.cancel_btn);rl.addLayout(row)
-        self.export_progress=QProgressBar();self.export_progress.setRange(0,100);self.export_progress.setValue(0);self.export_progress.setFormat('Sin exportación en curso');rl.addWidget(self.export_progress)
-        self.open_btn=QPushButton('Abrir última exportación');self.open_btn.setEnabled(False);self.open_btn.clicked.connect(self.open_output);rl.addWidget(self.open_btn)
-        self.status=QLabel('Preparado.');self.status.setWordWrap(True);main.addWidget(self.status)
+        export_group=QGroupBox('5 · Exportar resultados');export_layout=QVBoxLayout(export_group);export_layout.addWidget(self.export_summary)
+        row=QHBoxLayout();self.output=QLineEdit(str(ROOT/'ct_export'/'exportacion_gui'));b=QPushButton('Elegir salida…');b.clicked.connect(self.browse_output);row.addWidget(self.output);row.addWidget(b);export_layout.addLayout(row)
+        self.comparisons=QCheckBox('Guardar CT + puntos + superposición para cada capa');self.comparisons.setChecked(True);export_layout.addWidget(self.comparisons)
+        self.export_btn=QPushButton('Exportar capas');self.export_btn.clicked.connect(self.export);export_layout.addWidget(self.export_btn)
+        self.open_btn=QPushButton('Abrir última exportación');self.open_btn.setEnabled(False);self.open_btn.clicked.connect(self.open_output);export_layout.addWidget(self.open_btn)
+        self.step_layouts[4].addWidget(export_group)
+        for page_layout in self.step_layouts:page_layout.addStretch()
+        self.export_progress=QProgressBar();self.export_progress.setRange(0,100);self.export_progress.setValue(0);self.export_progress.setFormat('Sin exportación en curso');main.addWidget(self.export_progress)
+        self.status=QLabel('Preparado.');self.status.setWordWrap(True)
+        self.cancel_btn=QPushButton('Cancelar');self.cancel_btn.setEnabled(False);self.cancel_btn.clicked.connect(self.cancel)
+        status_row=QHBoxLayout();status_row.addWidget(self.status,1);status_row.addWidget(self.cancel_btn);main.addLayout(status_row)
         self.last_output=None
         self.preview_layer.valueChanged.connect(self.layer_changed)
         self.slice_z.valueChanged.connect(self.z_changed)
@@ -214,8 +250,33 @@ class Window(QWidget):
         preset_path=os.environ.get('CT_EXPORT_PRESET','')
         if preset_path:
             QTimer.singleShot(0,lambda:self.apply_configuration(preset_path))
+        self.go_to_step(0)
         retranslate(self)
         self.language_selector.currentIndexChanged.connect(self.change_language)
+
+    def go_to_step(self,index):
+        if not 0<=index<5:return
+        self.workflow_step=index;self.workflow_pages.setCurrentIndex(index)
+        for i,button in enumerate(self.step_buttons):
+            button.setChecked(i==index)
+        self.previous_step.setEnabled(index>0);self.next_step.setEnabled(index<4)
+        instructions=[
+            'Paso 1 de 5 · Cargue el proyecto VGL y seleccione el volumen de la muestra. Después pulse Siguiente.',
+            'Paso 2 de 5 · Seleccione los logs y revise la zona de la muestra en coordenadas de máquina. Puede generar todas las figuras de pulsos aquí.',
+            'Paso 3 de 5 · Elija una capa del log, recorra la Z del CT hasta reconocerla y guarde la referencia 1. Repita con otra capa, guarde la referencia 2 y pulse Aplicar numeración de capas.',
+            'Paso 4 de 5 · Elija una tercera capa en «Capa a comprobar». Compare el corte CT calculado con los pulsos del log para revisar el ajuste.',
+            'Paso 5 de 5 · Revise la numeración y la carpeta de salida. Pulse Exportar capas y siga el progreso en la barra inferior.'
+        ]
+        self.step_instruction.setText(instructions[index])
+        self.compare_controls.setVisible(index==3)
+        if index in (2,3):self.tabs.setCurrentIndex(0)
+        if index==4:
+            mode='Dos referencias identificadas' if self.step_mode.currentData()=='calibrated' else 'Distribución geométrica sin referencias'
+            summary='Se procesarán las capas 1 a %d.\nNumeración: %s.'%(self.total_layers.value(),mode)
+            if self.step_mode.currentData()=='calibrated':
+                summary+='\nReferencias: '+'; '.join('capa %d → Z %.6f mm'%(p['layer'],p['z_mm']) for p in self.references)
+            summary+='\nLas capas fuera del CT se registran en el CSV sin imagen.'
+            self.export_summary.setText(summary)
 
     def change_language(self):
         self.language=self.language_selector.currentData();set_language(self.language)
@@ -254,7 +315,7 @@ class Window(QWidget):
     def open_calibration(self):
         try:self.current_volume()
         except ValueError as exc:self.error(str(exc));return
-        self.tabs.setCurrentIndex(0)
+        self.go_to_step(2)
         self.slice_z.setFocus()
 
     def assign_live_reference(self,index):
@@ -413,6 +474,7 @@ class Window(QWidget):
         return s,layer
 
     def layer_changed(self):
+        if self.workflow_step==3:self.pulse_layer.setValue(self.preview_layer.value())
         self.manual_z=None;self.update_cut_plane()
 
     def z_changed(self):

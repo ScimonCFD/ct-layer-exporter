@@ -15,12 +15,17 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 
 ## Uso
 
-1. Elegir un `.vgl` y pulsar **Leer objetos del proyecto**. Mantener la carpeta `[vg-data]` junto al proyecto.
-2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el botón izquierdo desde cualquier parte del área del visor para girarla, incluidos sus márgenes. La rueda hacia arriba acerca y hacia abajo aleja, sin activar herramientas de la barra. Ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
-3. Indicar el **número total de capas N**. La herramienta exporta siempre de la **1 a la N** y coloca la capa 1 en el extremo inicial del CT según el sentido elegido. No se solicitan primera capa, última capa ni capa de referencia. Configurar el sentido y el paso de exportación. El plano amarillo indica dónde queda el corte seleccionado.
-4. Revisar los límites X/Y, calculados automáticamente a partir del volumen y mostrados como campos de solo lectura. No se introducen coordenadas manuales. Sin configuración, las imágenes usan coordenadas de escena CT. Una configuración cargada puede aportar una transformación CT → máquina para comparar con los logs; los límites se recalculan después de aplicarla.
-5. Elegir la carpeta de logs y pulsar **Vista previa** para ver el CT, los disparos o su superposición.
-6. Pulsar **Exportar capas**. Cada ejecución crea una carpeta nueva con PNG visibles, TIFF de 16 bits, configuración, tabla de correspondencias y estado final. Opcionalmente genera una comparación por capa.
+La barra superior muestra cinco pasos. Use **Anterior / Siguiente** o pulse un paso directamente. Cada paso agrupa sus controles en el panel izquierdo y muestra una instrucción. Navegar conserva el objeto, la Z y la calibración. Los tres visores se mantienen juntos. La barra de progreso y **Cancelar** permanecen visibles durante cualquier operación.
+
+1. **Cargar CT:** elegir un `.vgl` y seleccionar el volumen completo compatible. Mantener `[vg-data]` junto al proyecto. Al leerlo se genera la superficie 3D y se calculan los límites X/Y de solo lectura.
+2. **Logs y muestra:** indicar el número total de capas, elegir la carpeta de logs y revisar la ROI en coordenadas de máquina. Opcionalmente generar las figuras de pulsos para todas las capas.
+3. **Referencias:** elegir una capa del log y recorrer Z hasta reconocer su corte CT. Asignar el número de capa y guardar la referencia 1. Repetir con otra capa, guardar la referencia 2 y pulsar **Aplicar numeración de capas**. Ambas referencias determinan el paso regular y el sentido. Los parámetros de altura y contraste están disponibles en este paso.
+4. **Comprobar:** elegir una tercera **Capa a comprobar**, distinta de las referencias. Este control mueve el corte CT a su Z calculada y selecciona esa misma capa del log. Comparar las formas en los paneles segundo y tercero. **Vista previa** permite generar la comparación adicional; una superposición solo es válida si hay alineación X/Y configurada. Si hace falta, volver al paso 3 y ajustar las referencias. La aplicación no declara una coincidencia automática.
+5. **Exportar:** revisar el resumen de numeración y las referencias, elegir la carpeta de salida y pulsar **Exportar capas**. Se procesan siempre las capas 1 a N. Las posiciones fuera del CT se registran en el CSV sin imagen. Cada ejecución crea una carpeta nueva con PNG, TIFF de 16 bits, configuración, correspondencias y estado final; opcionalmente genera comparaciones.
+
+El modo geométrico sin referencias sigue disponible en el paso 3: coloca la capa 1 al inicio del CT según el sentido seleccionado. Cambiar de paso no activa ni sustituye una calibración. **Guardar configuración / Cargar configuración** están disponibles bajo los controles de navegación.
+
+Arrastrar con el botón izquierdo desde cualquier parte del visor 3D permite girar la pieza. La rueda acerca o aleja. Ajustar el umbral y pulsar **Actualizar visor 3D** si hace falta. Sin una alineación cargada, los cortes usan coordenadas de escena CT; una configuración puede aportar la transformación CT → máquina.
 
 El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el volumen original e interpolación lineal. El umbral 3D no segmenta ni modifica los cortes exportados.
 
@@ -32,7 +37,7 @@ La preferencia se guarda en `ct_export/ui_preferences.json` dentro del espacio d
 
 ## Calibrar la numeración con cortes reconocibles
 
-La pestaña **Objeto 3D · corte CT · pulsos** muestra tres paneles simultáneos: el objeto con su plano amarillo, la imagen extraída directamente del CT en esa misma Z y los puntos reconstruidos del log de una capa elegida. La barra Z y el campo **Escribir Z del plano (mm)** mueven el plano y el corte juntos. **Ir a Z**, **Z mín** y **Z máx** permiten elegir una posición directamente. Cambiar **Capa a comparar** también actualiza el plano y el CT según la numeración actual.
+La pestaña **Objeto 3D · corte CT · pulsos** muestra tres paneles simultáneos: el objeto con su plano amarillo, la imagen extraída directamente del CT en esa misma Z y los puntos reconstruidos del log de una capa elegida. La barra Z y el campo **Escribir Z del plano (mm)** mueven el plano y el corte juntos. **Ir a Z**, **Z mín** y **Z máx** permiten elegir una posición directamente. En el paso 4, cambiar **Capa a comprobar** actualiza el plano y el CT según la numeración actual y selecciona el log de esa capa.
 
 1. Recorrer Z hasta reconocer un corte, por ejemplo la marca «7» de la capa 766.
 2. Indicar **Este corte corresponde a la capa** y pulsar **Guardar referencia 1**.
@@ -52,9 +57,9 @@ Durante la exportación, la barra muestra porcentaje y capas procesadas sobre el
 
 El tercer panel tiene un selector **Capa del log** independiente de la Z del CT. Al cambiarlo, se genera su figura automáticamente; **Mostrar pulsos** permite actualizarla. El número también aparece en **Este corte corresponde a la capa**, pero cambiarlo no guarda una referencia ni modifica la numeración. Explore la Z y compare formas antes de pulsar **Guardar referencia**. Las figuras permanecen en coordenadas de máquina; no se aplica una alineación automática con el CT.
 
-En **Visualización y logs**, seleccione la carpeta de logs y revise la zona de la muestra. Los límites iniciales vienen de `GCodeProcessorV2/intertrack_delta_t.py`: X `[-42.2, -26.7]`, Y `[39, 46]` mm. Estos cuatro límites son el filtro de los logs; los límites del volumen CT siguen siendo automáticos. La zona se conserva al guardar la configuración. Para otra muestra se debe seleccionar su zona, ya que su posición en la plataforma no puede deducirse solo del CT.
+En el **paso 2 · Logs y muestra**, seleccione la carpeta de logs y revise la zona de la muestra. Los límites iniciales vienen de `GCodeProcessorV2/intertrack_delta_t.py`: X `[-42.2, -26.7]`, Y `[39, 46]` mm. Estos cuatro límites son el filtro de los logs; los límites del volumen CT siguen siendo automáticos. La zona se conserva al guardar la configuración. Para otra muestra se debe seleccionar su zona, ya que su posición en la plataforma no puede deducirse solo del CT.
 
-**Generar figuras de todas las capas** genera las capas 1 a N sin necesitar cargar un CT. Usa la carpeta de salida indicada abajo y crea un subdirectorio `pulsos_<fecha>` con:
+**Generar figuras de todas las capas** genera las capas 1 a N sin necesitar cargar un CT. Usa la carpeta de salida del paso 5 y crea un subdirectorio `pulsos_<fecha>` con:
 
 - `layer_XXXX_roi_points.png`: una figura con límites y escala constantes para todas las capas.
 - Un JSON por figura con capa, zona, número de puntos y archivo fuente.
