@@ -17,7 +17,7 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 
 1. Elegir un `.vgl` y pulsar **Leer objetos del proyecto**. Mantener la carpeta `[vg-data]` junto al proyecto.
 2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el botón izquierdo desde cualquier parte del área del visor para girarla, incluidos sus márgenes. La rueda hacia arriba acerca y hacia abajo aleja, sin activar herramientas de la barra. Ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
-3. Configurar la capa de referencia, su Z en el CT, el espesor de fabricación y el sentido de avance. El plano amarillo indica dónde queda el corte seleccionado en el objeto.
+3. Elegir el origen de las capas. Por defecto **Inicio del CT → capa 1** evita introducir una referencia manual. Configurar el espesor y el sentido de avance. Alternativamente, elegir **Capa de referencia manual**. El plano amarillo indica dónde queda el corte seleccionado.
 4. Configurar el recorte X/Y y la transformación entre coordenadas de escena CT y máquina. Las coordenadas de ambos sistemas no son intercambiables.
 5. Elegir la carpeta de logs y pulsar **Vista previa** para ver el CT, los disparos o su superposición.
 6. Pulsar **Exportar capas**. Cada ejecución crea una carpeta nueva con PNG visibles, TIFF de 16 bits, configuración, tabla de correspondencias y estado final. Opcionalmente genera una comparación por capa.
@@ -31,7 +31,9 @@ Z_CT = Z_referencia + sentido × (capa − capa_referencia) × espesor
 XY_máquina = rotación(XY_CT) + traslación
 ```
 
-El usuario establece la correspondencia. No se deduce automáticamente la identidad física de la muestra, la altura inicial ni el sentido de fabricación. La coincidencia geométrica de una sección puede ser ambigua, especialmente en piezas simétricas. Las salidas documentan que la correspondencia configurada no está validada independientemente.
+En el modo automático, la capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. Exportar un subconjunto no mueve ese origen. Se conserva el espesor de fabricación; no se estira el CT para hacer caber un número de capas. La interfaz indica la cobertura aproximada y avisa si el rango solicitado excede la altura CT.
+
+Una sola muestra puede tener aire, soportes o recortes en el volumen. Este origen automático es una suposición configurable: no demuestra que el límite del volumen sea la capa física 1. No se deduce automáticamente la identidad física de la muestra ni el sentido de fabricación. La coincidencia geométrica puede ser ambigua en piezas simétricas. Las salidas documentan que la correspondencia configurada no está validada independientemente.
 
 Los puntos del log son posiciones demandadas; no prueban por sí solos que se haya consolidado material en esas posiciones. Las comparaciones usan coordenadas numéricas, no capturas de figuras.
 

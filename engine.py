@@ -11,7 +11,7 @@ import gzip
 import os
 import tempfile
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, replace
 from pathlib import Path
 
 import numpy as np
@@ -61,6 +61,7 @@ class Settings:
     logs: str = str(ROOT / 'raw data')
     reference_figures: str = ''
     extracted: str = ''
+    origin_mode: str = 'reference'
 
     def validate(self):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
@@ -79,6 +80,21 @@ class Settings:
 
     def z(self, layer):
         return self.anchor_z + self.direction*(layer-self.anchor_layer)*self.layer_step
+
+
+def scene_z_range(volume):
+    """Bounds of voxel centers, not the first physical printed material."""
+    dims=np.array(volume.grid);spacing=np.array(volume.spacing)
+    half=(dims-1)*spacing/2
+    corners=np.array([[x,y,z,1] for x in [-half[0],half[0]] for y in [-half[1],half[1]] for z in [-half[2],half[2]]])
+    world=corners@np.array(volume.matrix).reshape(4,4)
+    return float(world[:,2].min()),float(world[:,2].max())
+
+
+def with_ct_origin(volume,settings):
+    lo,hi=scene_z_range(volume)
+    # Always attach CT origin to log layer 1, even when exporting a subset.
+    return replace(settings,anchor_layer=1,anchor_z=lo if settings.direction==1 else hi,origin_mode='ct_boundary')
 
 
 def read_project(path):

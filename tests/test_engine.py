@@ -5,7 +5,7 @@ import csv
 from pathlib import Path
 import numpy as np
 import tifffile
-from engine import Volume, Settings, sample, export_series, Cancelled
+from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin
 
 
 class GeometryTests(unittest.TestCase):
@@ -36,6 +36,22 @@ class GeometryTests(unittest.TestCase):
         self.assertAlmostEqual(self.s.z(159),1.97)
         self.s.direction=-1
         self.assertAlmostEqual(self.s.z(159),1.91)
+
+    def test_auto_origin_does_not_reset_for_export_subset(self):
+        self.s.layer_step=.03
+        self.s.first=158;self.s.last=160
+        auto=with_ct_origin(self.v,self.s)
+        self.assertEqual(auto.anchor_layer,1)
+        self.assertEqual(auto.z(1),-2)
+        self.assertAlmostEqual(auto.z(158),-2+157*.03)
+        self.assertEqual(auto.layer_step,.03)
+        self.assertEqual(auto.origin_mode,'ct_boundary')
+
+    def test_auto_origin_reverse_uses_other_ct_end(self):
+        self.s.direction=-1
+        auto=with_ct_origin(self.v,self.s)
+        self.assertEqual(auto.z(1),2)
+        self.assertEqual(auto.z(2),1)
 
     def test_outside_and_invalid(self):
         self.s.anchor_z=100

@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
-                    comparison, export_series, visible, Cancelled)
+                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range)
 from PIL import Image
 import numpy as np
 from viewer import VolumeViewer, surface_mesh
@@ -55,7 +55,7 @@ class Window(QWidget):
         self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
         self.fields = {}
         main = QVBoxLayout(self)
-        self.banner = QLabel('Configure una capa de referencia y su Z en el CT. La correspondencia con los logs requiere validación.')
+        self.banner = QLabel('Origen automático: capa 1 en el inicio del volumen CT. Compruebe sentido y cobertura; el volumen puede contener aire o recortes.')
         self.banner.setWordWrap(True)
         self.banner.setStyleSheet('background:#fff1cc;color:#4d3900;padding:10px;')
         main.addWidget(self.banner)
@@ -75,9 +75,12 @@ class Window(QWidget):
         self.info = QLabel('Seleccione un proyecto VGL con sus datos [vg-data].'); self.info.setWordWrap(True); form.addRow(self.info)
         layout.addWidget(source)
         layers = QGroupBox('2 · Capas y altura'); form = QFormLayout(layers)
-        for key, title, default in [('first','Primera capa',1),('last','Última capa',100),('anchor_layer','Capa de referencia',1)]:
+        self.origin_mode=QComboBox();self.origin_mode.addItem('Inicio del CT → capa 1 (sin referencia)','ct_boundary');self.origin_mode.addItem('Capa de referencia manual','reference');form.addRow('Origen de capas',self.origin_mode)
+        for key, title, default in [('first','Primera capa',1),('last','Última capa',766),('anchor_layer','Capa de referencia',1)]:
             w = QSpinBox(); w.setRange(1,100000); w.setValue(default); self.fields[key]=w; form.addRow(title,w)
         self.number(form,'anchor_z','Z CT de referencia (mm)',0,6)
+        self.fields['anchor_layer'].setEnabled(False);self.fields['anchor_z'].setEnabled(False)
+        self.coverage=QLabel('Cargue un volumen para calcular la cobertura.');self.coverage.setWordWrap(True);form.addRow(self.coverage)
         self.number(form,'layer_step','Espesor de capa (mm)',.03,6,minimum=.000001)
         self.direction = QComboBox(); self.direction.addItem('+Z al aumentar capa (por confirmar)',1); self.direction.addItem('−Z al aumentar capa (por confirmar)',-1)
         form.addRow('Sentido de fabricación',self.direction)
@@ -127,6 +130,9 @@ class Window(QWidget):
         for key in ['anchor_layer','anchor_z','layer_step','xmin','xmax','ymin','ymax','tx','ty','angle']:
             self.fields[key].valueChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_cut_plane)
+        self.direction.currentIndexChanged.connect(self.update_coverage)
+        self.origin_mode.currentIndexChanged.connect(self.origin_changed)
+        for key in ['first','last','layer_step']:self.fields[key].valueChanged.connect(self.update_coverage)
         preset_path=os.environ.get('CT_EXPORT_PRESET','')
         if preset_path:
             QTimer.singleShot(0,lambda:self.apply_configuration(preset_path))
@@ -138,7 +144,23 @@ class Window(QWidget):
         s=Settings(**{k:w.value() for k,w in self.fields.items()})
         s.direction=self.direction.currentData();s.byte_order=self.byte_order.currentData();s.logs=self.logs.text()
         for key,value in self.hidden_settings.items():setattr(s,key,value)
+        s.origin_mode=self.origin_mode.currentData()
+        if s.origin_mode=='ct_boundary':s=with_ct_origin(self.current_volume(),s)
         s.validate();return s
+
+    def origin_changed(self):
+        manual=self.origin_mode.currentData()=='reference'
+        for key in ['anchor_layer','anchor_z']:self.fields[key].setEnabled(manual)
+        self.banner.setText('Referencia manual: compruebe la correspondencia con los logs.' if manual else 'Origen automático: capa 1 en el inicio del volumen CT. No cambia el espesor de fabricación ni confirma el inicio físico de la impresión.')
+        self.update_coverage();self.update_cut_plane()
+
+    def update_coverage(self):
+        try:
+            v=self.current_volume();s=self.get_settings();lo,hi=scene_z_range(v)
+            available=int(np.floor((hi-lo)/s.layer_step))+1
+            outside=min(s.z(s.first),s.z(s.last))<lo-1e-7 or max(s.z(s.first),s.z(s.last))>hi+1e-7
+            self.coverage.setText('Altura CT: %.3f mm · unas %d capas a %.3f mm. %s'% (hi-lo,available,s.layer_step,'El rango solicitado excede el CT; los cortes fuera se registrarán sin imagen.' if outside else 'El rango solicitado cabe en la altura del CT.'))
+        except (ValueError,AttributeError):pass
 
     def browse_project(self):
         path,_=QFileDialog.getOpenFileName(self,'Proyecto CT',str(ROOT),'VGSTUDIO (*.vgl)')
@@ -191,6 +213,7 @@ class Window(QWidget):
                 for key,value in [('xmin',world[:,0].min()),('xmax',world[:,0].max()),('ymin',world[:,1].min()),('ymax',world[:,1].max())]:self.fields[key].setValue(value)
             self.restoring_config=False
             self.object_changed()
+            self.update_coverage()
             self.status.setText('Proyecto leído. '+('Objetos omitidos: '+'; '.join(errors) if errors else ''))
             QTimer.singleShot(150,self.build_3d)
         self.run_job(lambda progress,cancel:read_project(path),done)
@@ -301,10 +324,11 @@ class Window(QWidget):
             self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures']}
             for key,w in self.fields.items():w.setValue(getattr(s,key))
             self.direction.setCurrentIndex(0 if s.direction==1 else 1)
+            self.origin_mode.setCurrentIndex(0 if s.origin_mode=='ct_boundary' else 1)
             self.byte_order.setCurrentIndex(0 if s.byte_order=='little' else 1)
             self.logs.setText(s.logs);self.project.setText(cfg['project']);self.restoring_config=True;self.desired_volume=cfg.get('volume_name','');self.inspect()
             self.preview_layer.setValue(s.anchor_layer)
-            self.banner.setText('Referencia configurada: capa %d → CT Z=%.4f mm. Sentido Z y alineación requieren validación.'%(s.anchor_layer,s.anchor_z))
+            self.origin_changed()
         except Exception as e:self.error(str(e))
 
     def closeEvent(self,event):
