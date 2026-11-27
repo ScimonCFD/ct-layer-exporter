@@ -5,6 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from engine import Cancelled, shots
+from i18n import translate
 
 
 def pulse_figure(layer,settings,output,cancel=lambda:False):
@@ -18,10 +19,10 @@ def pulse_figure(layer,settings,output,cancel=lambda:False):
     fig=Figure(figsize=(6,5),dpi=130);canvas=FigureCanvasAgg(fig);ax=fig.subplots()
     ax.scatter(x,y,s=.6,c='#2186bc',linewidths=0)
     ax.set(xlim=(settings.xmin,settings.xmax),ylim=(settings.ymin,settings.ymax),
-           xlabel='Demand X (mm)',ylabel='Demand Y (mm)',title='Capa %d · %d puntos con láser encendido'%(layer,len(x)))
+           xlabel=translate('Demand X (mm)',settings.language),ylabel=translate('Demand Y (mm)',settings.language),title=translate('Capa %d · %d puntos con láser encendido',settings.language)%(layer,len(x)))
     ax.set_aspect('equal');ax.grid(alpha=.25)
-    if not source:ax.text(.5,.5,'Log no encontrado',transform=ax.transAxes,ha='center')
-    elif not len(x):ax.text(.5,.5,'Sin pulsos en esta zona',transform=ax.transAxes,ha='center')
+    if not source:ax.text(.5,.5,translate('Log no encontrado',settings.language),transform=ax.transAxes,ha='center')
+    elif not len(x):ax.text(.5,.5,translate('Sin pulsos en esta zona',settings.language),transform=ax.transAxes,ha='center')
     fig.tight_layout()
     path=output/('layer_%04d_roi_points.png'%layer);canvas.print_png(str(path));fig.clear()
     result={'layer':layer,'count':len(x),'source':source,'path':str(path),

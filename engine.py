@@ -18,6 +18,7 @@ import numpy as np
 import tifffile
 from PIL import Image
 from scipy.ndimage import map_coordinates
+from i18n import translate
 
 ROOT = Path(os.environ.get('CT_EXPORT_WORKSPACE', Path.cwd())).resolve()
 CACHE = Path(os.environ.get('CT_EXPORT_CACHE', Path(tempfile.gettempdir()) / ('ct_layer_exporter_%d' % os.getuid())))
@@ -68,6 +69,7 @@ class Settings:
     xy_extent_mode: str = 'configured'
     reference_pairs: list = field(default_factory=list)
     pulse_roi: list = field(default_factory=lambda: [-42.2,-26.7,39.0,46.0])
+    language: str = 'es'
 
     def validate(self):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
@@ -354,10 +356,11 @@ def comparison(image, meta, x, y, path):
     for ax in axs[1:]:
         ax.scatter(x, y, s=.5, c='deepskyblue' if ax is axs[2] else 'black', alpha=.65)
     for ax, title in zip(axs, ['CT', 'Coordenadas demandadas en log', 'Superposición']):
+        title=translate(title,s.language)
         ax.set_title(title); ax.set_xlim(s.xmin, s.xmax); ax.set_ylim(s.ymin, s.ymax)
-        ax.set_aspect('equal'); ax.set_xlabel('Máquina X (mm)')
-    axs[0].set_ylabel('Máquina Y (mm)')
-    fig.suptitle('Capa %d — CT Z=%.4f mm — correspondencia configurada, pendiente de validación' % (meta['layer'], meta['ct_scene_z_mm']), fontsize=10)
+        ax.set_aspect('equal'); ax.set_xlabel(translate('Máquina X (mm)',s.language))
+    axs[0].set_ylabel(translate('Máquina Y (mm)',s.language))
+    fig.suptitle(translate('Capa %d — CT Z=%.4f mm — correspondencia configurada, pendiente de validación',s.language) % (meta['layer'], meta['ct_scene_z_mm']), fontsize=10)
     fig.tight_layout()
     canvas.print_png(str(path))
     fig.clear()

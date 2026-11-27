@@ -22,6 +22,8 @@ import numpy as np
 from viewer import VolumeViewer, surface_mesh
 from calibration import CalibrationPanel
 from pulses import pulse_figure, export_pulse_figures
+from i18n import LANGUAGES, load_language, save_language, set_language
+from localized_widgets import QLabel, QProgressBar, QFileDialog, QMessageBox, retranslate, install_qt_language
 
 DEFAULT_PROJECT = os.environ.get('CT_EXPORT_PROJECT','')
 
@@ -50,6 +52,8 @@ class Worker(QThread):
 class Window(QWidget):
     def __init__(self):
         super().__init__()
+        self.language=load_language();set_language(self.language)
+        install_qt_language(self.language)
         self.setWindowTitle('CT por capa · Visor 3D y exportación')
         self.resize(1400, 850)
         self.worker = None
@@ -73,6 +77,10 @@ class Window(QWidget):
         self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
         self.fields = {}
         main = QVBoxLayout(self)
+        language_row=QHBoxLayout();language_row.addStretch();language_row.addWidget(QLabel('Idioma / Language / Lingua'))
+        self.language_selector=QComboBox();self.language_selector.setProperty('language_selector',True)
+        for code,name in LANGUAGES.items():self.language_selector.addItem(name,code)
+        self.language_selector.setCurrentIndex(list(LANGUAGES).index(self.language));language_row.addWidget(self.language_selector);main.addLayout(language_row)
         self.banner = QLabel('Origen automático: capa 1 en el inicio del volumen CT. Compruebe sentido y cobertura; el volumen puede contener aire o recortes.')
         self.banner.setWordWrap(True)
         self.banner.setStyleSheet('background:#fff1cc;color:#4d3900;padding:10px;')
@@ -89,6 +97,7 @@ class Window(QWidget):
         self.load_btn = QPushButton('Leer objetos del proyecto'); self.load_btn.clicked.connect(self.inspect)
         form.addRow(self.load_btn)
         self.objects = QComboBox(); self.objects.currentIndexChanged.connect(self.object_changed)
+        self.objects.setProperty('i18n_data_items',True)
         form.addRow('Objeto', self.objects)
         self.info = QLabel('Seleccione un proyecto VGL con sus datos [vg-data].'); self.info.setWordWrap(True); form.addRow(self.info)
         layout.addWidget(source)
@@ -205,12 +214,23 @@ class Window(QWidget):
         preset_path=os.environ.get('CT_EXPORT_PRESET','')
         if preset_path:
             QTimer.singleShot(0,lambda:self.apply_configuration(preset_path))
+        retranslate(self)
+        self.language_selector.currentIndexChanged.connect(self.change_language)
+
+    def change_language(self):
+        self.language=self.language_selector.currentData();set_language(self.language)
+        install_qt_language(self.language)
+        retranslate(self);self.viewer.retranslate()
+        if self.pulse_request:self.request_pulses()
+        try:save_language(self.language)
+        except OSError as exc:self.status.setText(str(exc))
 
     def number(self,form,key,label,value,decimals,minimum=-100000):
         w=QDoubleSpinBox();w.setDecimals(decimals);w.setRange(minimum,100000);w.setValue(value);w.setSingleStep(.01 if decimals else 100);self.fields[key]=w;form.addRow(label,w)
 
     def get_settings(self):
         s=Settings(**{k:w.value() for k,w in self.fields.items()})
+        s.language=self.language
         s.pulse_roi=[field.value() for field in self.pulse_roi_fields]
         s.direction=self.direction.currentData();s.byte_order=self.byte_order.currentData();s.logs=self.logs.text()
         for key,value in self.hidden_settings.items():setattr(s,key,value)
@@ -466,7 +486,7 @@ class Window(QWidget):
         xmin,xmax,ymin,ymax=[field.value() for field in self.pulse_roi_fields]
         extracted=self.hidden_settings.get('extracted','') or str(ROOT/'raw data/PhilipsNNApproach/rve_pipeline/data/layers')
         s=Settings(first=1,last=self.total_layers.value(),total_layers=self.total_layers.value(),
-                   logs=self.logs.text(),extracted=extracted,xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax)
+                   logs=self.logs.text(),extracted=extracted,xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax,language=self.language)
         s.validate();return s
 
     def request_pulses(self):
@@ -493,7 +513,7 @@ class Window(QWidget):
     def pulse_cache_key(self,s,layer):
         sources=[Path(s.logs)/('Packet data for layer %d, laser 4.txt'%layer),Path(s.extracted)/('layer_%04d.npz'%layer)]
         stamps=tuple((str(p.resolve()),p.stat().st_mtime_ns,p.stat().st_size) if p.is_file() else (str(p.resolve()),None,None) for p in sources)
-        return (layer,s.xmin,s.xmax,s.ymin,s.ymax,stamps)
+        return (layer,s.xmin,s.xmax,s.ymin,s.ymax,stamps,s.language)
 
     def render_pulses(self):
         if self.pulse_result:

@@ -1,0 +1,782 @@
+{
+  "CT por capa · Visor 3D y exportación": {
+    "en": "CT layers · 3D viewer and export",
+    "it": "Strati CT · Visualizzatore 3D ed esportazione"
+  },
+  "Idioma / Language / Lingua": {
+    "en": "Idioma / Language / Lingua",
+    "it": "Idioma / Language / Lingua"
+  },
+  "1 · Cargar objeto CT": {
+    "en": "1 · Load CT object",
+    "it": "1 · Carica oggetto CT"
+  },
+  "Cargar .vgl…": {
+    "en": "Load .vgl…",
+    "it": "Carica .vgl…"
+  },
+  "Proyecto": {
+    "en": "Project",
+    "it": "Progetto"
+  },
+  "Leer objetos del proyecto": {
+    "en": "Read project objects",
+    "it": "Leggi oggetti del progetto"
+  },
+  "Objeto": {
+    "en": "Object",
+    "it": "Oggetto"
+  },
+  "Seleccione un proyecto VGL con sus datos [vg-data].": {
+    "en": "Select a VGL project with its [vg-data] files.",
+    "it": "Seleziona un progetto VGL con i suoi dati [vg-data]."
+  },
+  "2 · Capas y altura": {
+    "en": "2 · Layers and height",
+    "it": "2 · Strati e altezza"
+  },
+  "La exportación incluye las capas 1 a N. La capa 1 se sitúa en el extremo inicial del CT.": {
+    "en": "Export includes layers 1 to N. With automatic numbering, layer 1 is at the start of the CT.",
+    "it": "L’esportazione include gli strati da 1 a N. Con la numerazione automatica, lo strato 1 è all’inizio del CT."
+  },
+  "Extensión Z del CT (mm)": {
+    "en": "CT Z extent (mm)",
+    "it": "Estensione Z del CT (mm)"
+  },
+  "Número total de capas": {
+    "en": "Total number of layers",
+    "it": "Numero totale di strati"
+  },
+  "Altura por capa calculada": {
+    "en": "Calculated layer height",
+    "it": "Altezza calcolata dello strato"
+  },
+  "Cargue un volumen para calcular la cobertura.": {
+    "en": "Load a volume to calculate coverage.",
+    "it": "Carica un volume per calcolare la copertura."
+  },
+  "Altura esperada de capa (mm)": {
+    "en": "Expected layer height (mm)",
+    "it": "Altezza prevista dello strato (mm)"
+  },
+  "Usar calculada: extensión / (N − 1)": {
+    "en": "Use calculated: extent / (N − 1)",
+    "it": "Usa valore calcolato: estensione / (N − 1)"
+  },
+  "Usar altura esperada del usuario": {
+    "en": "Use expected layer height",
+    "it": "Usa altezza prevista dall’utente"
+  },
+  "Paso para exportar": {
+    "en": "Export spacing",
+    "it": "Passo di esportazione"
+  },
+  "Usar dos cortes identificados": {
+    "en": "Use two identified slices",
+    "it": "Usa due sezioni identificate"
+  },
+  "Paso efectivo de exportación": {
+    "en": "Effective export spacing",
+    "it": "Passo effettivo di esportazione"
+  },
+  "Calibrar con cortes CT…": {
+    "en": "Calibrate using CT slices…",
+    "it": "Calibra con sezioni CT…"
+  },
+  "Sin cortes identificados.": {
+    "en": "No slices identified.",
+    "it": "Nessuna sezione identificata."
+  },
+  "Quitar calibración de capas": {
+    "en": "Clear layer calibration",
+    "it": "Rimuovi calibrazione degli strati"
+  },
+  "La extensión se refiere al volumen CT, no a una segmentación del material.": {
+    "en": "The extent refers to the CT volume, not segmented material.",
+    "it": "L’estensione si riferisce al volume CT, non al materiale segmentato."
+  },
+  "+Z al aumentar capa (por confirmar)": {
+    "en": "+Z as layer increases (unconfirmed)",
+    "it": "+Z al crescere dello strato (da confermare)"
+  },
+  "−Z al aumentar capa (por confirmar)": {
+    "en": "−Z as layer increases (unconfirmed)",
+    "it": "−Z al crescere dello strato (da confermare)"
+  },
+  "Sentido de fabricación": {
+    "en": "Build direction",
+    "it": "Direzione di fabbricazione"
+  },
+  "Paso del píxel (mm)": {
+    "en": "Pixel spacing (mm)",
+    "it": "Passo del pixel (mm)"
+  },
+  "Little endian (usado en la prueba)": {
+    "en": "Little endian (used in trial)",
+    "it": "Little endian (usato nella prova)"
+  },
+  "Big endian": {
+    "en": "Big endian",
+    "it": "Big endian"
+  },
+  "Bytes del volumen": {
+    "en": "Volume byte order",
+    "it": "Ordine dei byte del volume"
+  },
+  "3 · Extensión X/Y automática": {
+    "en": "3 · Automatic X/Y extent",
+    "it": "3 · Estensione X/Y automatica"
+  },
+  "X mínima (mm)": {
+    "en": "Minimum X (mm)",
+    "it": "X minima (mm)"
+  },
+  "X máxima (mm)": {
+    "en": "Maximum X (mm)",
+    "it": "X massima (mm)"
+  },
+  "Y mínima (mm)": {
+    "en": "Minimum Y (mm)",
+    "it": "Y minima (mm)"
+  },
+  "Y máxima (mm)": {
+    "en": "Maximum Y (mm)",
+    "it": "Y massima (mm)"
+  },
+  "Se calcularán los límites del volumen al cargar el objeto.": {
+    "en": "Volume bounds will be calculated when the object is loaded.",
+    "it": "I limiti del volume saranno calcolati al caricamento dell’oggetto."
+  },
+  "4 · Visualización y logs": {
+    "en": "4 · Display and logs",
+    "it": "4 · Visualizzazione e log"
+  },
+  "Negro (intensidad)": {
+    "en": "Black (intensity)",
+    "it": "Nero (intensità)"
+  },
+  "Blanco (intensidad)": {
+    "en": "White (intensity)",
+    "it": "Bianco (intensità)"
+  },
+  "Elegir…": {
+    "en": "Choose…",
+    "it": "Scegli…"
+  },
+  "Carpeta logs": {
+    "en": "Log folder",
+    "it": "Cartella dei log"
+  },
+  "Zona de la muestra en los logs (coordenadas de máquina). Valor inicial del código existente; independiente de los límites X/Y del CT.": {
+    "en": "Specimen region in the logs (machine coordinates). Default from existing code; independent of CT X/Y bounds.",
+    "it": "Zona del campione nei log (coordinate macchina). Valore iniziale dal codice esistente; indipendente dai limiti X/Y del CT."
+  },
+  "Logs X mín (mm)": {
+    "en": "Log minimum X (mm)",
+    "it": "X minima nei log (mm)"
+  },
+  "Logs X máx (mm)": {
+    "en": "Log maximum X (mm)",
+    "it": "X massima nei log (mm)"
+  },
+  "Logs Y mín (mm)": {
+    "en": "Log minimum Y (mm)",
+    "it": "Y minima nei log (mm)"
+  },
+  "Logs Y máx (mm)": {
+    "en": "Log maximum Y (mm)",
+    "it": "Y massima nei log (mm)"
+  },
+  "Generar figuras de todas las capas": {
+    "en": "Generate figures for all layers",
+    "it": "Genera figure per tutti gli strati"
+  },
+  "Guardar CT + puntos + superposición para cada capa": {
+    "en": "Save CT + points + overlay for each layer",
+    "it": "Salva CT + punti + sovrapposizione per ogni strato"
+  },
+  "Abrir figura existente de la capa": {
+    "en": "Open existing layer figure",
+    "it": "Apri figura esistente dello strato"
+  },
+  "Guardar configuración…": {
+    "en": "Save configuration…",
+    "it": "Salva configurazione…"
+  },
+  "Cargar configuración…": {
+    "en": "Load configuration…",
+    "it": "Carica configurazione…"
+  },
+  "Capa a comparar": {
+    "en": "Layer to compare",
+    "it": "Strato da confrontare"
+  },
+  "Vista previa": {
+    "en": "Preview",
+    "it": "Anteprima"
+  },
+  "Umbral superficie 3D": {
+    "en": "3D surface threshold",
+    "it": "Soglia superficie 3D"
+  },
+  "Actualizar visor 3D": {
+    "en": "Update 3D viewer",
+    "it": "Aggiorna visualizzatore 3D"
+  },
+  "Escriba la Z en milímetros y pulse Enter o «Ir a Z» para mover el plano y ver el corte CT.": {
+    "en": "Enter Z in millimetres and press Enter or “Go to Z” to move the plane and display the CT slice.",
+    "it": "Inserisci Z in millimetri e premi Invio o «Vai a Z» per spostare il piano e vedere la sezione CT."
+  },
+  "Escribir Z del plano (mm):": {
+    "en": "Enter plane Z (mm):",
+    "it": "Inserisci Z del piano (mm):"
+  },
+  "Ir a Z": {
+    "en": "Go to Z",
+    "it": "Vai a Z"
+  },
+  "Z mín": {
+    "en": "Min Z",
+    "it": "Z min"
+  },
+  "Z máx": {
+    "en": "Max Z",
+    "it": "Z max"
+  },
+  "Corte CT en el plano marcado": {
+    "en": "CT slice at the marked plane",
+    "it": "Sezione CT sul piano indicato"
+  },
+  "El corte CT aparecerá aquí al cargar el objeto.": {
+    "en": "The CT slice will appear here when the object is loaded.",
+    "it": "La sezione CT apparirà qui dopo il caricamento dell’oggetto."
+  },
+  "Este corte corresponde a la capa:": {
+    "en": "This slice corresponds to layer:",
+    "it": "Questa sezione corrisponde allo strato:"
+  },
+  "Guardar referencia %d": {
+    "en": "Save reference %d",
+    "it": "Salva riferimento %d"
+  },
+  "Identifique dos cortes para calibrar la numeración.": {
+    "en": "Identify two slices to calibrate layer numbering.",
+    "it": "Identifica due sezioni per calibrare la numerazione degli strati."
+  },
+  "Aplicar numeración de capas": {
+    "en": "Apply layer numbering",
+    "it": "Applica numerazione degli strati"
+  },
+  "Capa del log:": {
+    "en": "Log layer:",
+    "it": "Strato del log:"
+  },
+  "Pulsos reconstruidos desde los logs en la zona de la muestra.": {
+    "en": "Pulses reconstructed from logs in the specimen region.",
+    "it": "Impulsi ricostruiti dai log nella zona del campione."
+  },
+  "Seleccione una capa y pulse «Mostrar pulsos».": {
+    "en": "Select a layer and click “Show pulses”.",
+    "it": "Seleziona uno strato e premi «Mostra impulsi»."
+  },
+  "Mostrar pulsos": {
+    "en": "Show pulses",
+    "it": "Mostra impulsi"
+  },
+  "Cambiar esta capa conserva la Z del CT. Compare las formas antes de guardar una referencia. Las coordenadas CT y máquina pueden tener orientaciones distintas.": {
+    "en": "Changing this layer preserves CT Z. Compare shapes before saving a reference. CT and machine coordinates may have different orientations.",
+    "it": "Cambiare questo strato mantiene la Z del CT. Confronta le forme prima di salvare un riferimento. Le coordinate CT e macchina possono avere orientamenti diversi."
+  },
+  "Arrastre desde cualquier parte para girar · rueda: zoom · plano amarillo: corte seleccionado.": {
+    "en": "Drag anywhere to rotate · wheel: zoom · yellow plane: selected slice.",
+    "it": "Trascina ovunque per ruotare · rotella: zoom · piano giallo: sezione selezionata."
+  },
+  "Objeto 3D · corte CT · pulsos": {
+    "en": "3D object · CT slice · pulses",
+    "it": "Oggetto 3D · sezione CT · impulsi"
+  },
+  "CT, puntos y superposición": {
+    "en": "CT, points and overlay",
+    "it": "CT, punti e sovrapposizione"
+  },
+  "Solo CT": {
+    "en": "CT only",
+    "it": "Solo CT"
+  },
+  "Cargue un objeto y pulse «Vista previa».": {
+    "en": "Load an object and click “Preview”.",
+    "it": "Carica un oggetto e premi «Anteprima»."
+  },
+  "Corte y comparación": {
+    "en": "Slice and comparison",
+    "it": "Sezione e confronto"
+  },
+  "Los puntos son coordenadas demandadas registradas por la máquina; no son una medición del material fundido.": {
+    "en": "Points are demanded coordinates recorded by the machine; they are not a measurement of melted material.",
+    "it": "I punti sono coordinate richieste registrate dalla macchina; non sono una misura del materiale fuso."
+  },
+  "Elegir salida…": {
+    "en": "Choose output…",
+    "it": "Scegli destinazione…"
+  },
+  "Exportar capas": {
+    "en": "Export layers",
+    "it": "Esporta strati"
+  },
+  "Cancelar": {
+    "en": "Cancel",
+    "it": "Annulla"
+  },
+  "Sin exportación en curso": {
+    "en": "No export in progress",
+    "it": "Nessuna esportazione in corso"
+  },
+  "Abrir última exportación": {
+    "en": "Open last export",
+    "it": "Apri ultima esportazione"
+  },
+  "Preparado.": {
+    "en": "Ready.",
+    "it": "Pronto."
+  },
+  "Origen automático: capa 1 en el inicio del volumen CT. Compruebe sentido y cobertura; el volumen puede contener aire o recortes.": {
+    "en": "Automatic origin: layer 1 at the start of the CT volume. Check direction and coverage; the volume may contain air or cropped regions.",
+    "it": "Origine automatica: strato 1 all’inizio del volume CT. Verifica direzione e copertura; il volume può contenere aria o zone ritagliate."
+  },
+  "Espere a que aparezca el corte CT antes de asignarlo.": {
+    "en": "Wait for the CT slice to appear before assigning it.",
+    "it": "Attendi la sezione CT prima di assegnarla."
+  },
+  "Referencia %d: capa %d → Z %.6f mm": {
+    "en": "Reference %d: layer %d → Z %.6f mm",
+    "it": "Riferimento %d: strato %d → Z %.6f mm"
+  },
+  "Guarde primero las dos referencias.": {
+    "en": "Save both references first.",
+    "it": "Salva prima entrambi i riferimenti."
+  },
+  "Las referencias deben quedar dentro de este CT.": {
+    "en": "References must lie inside this CT.",
+    "it": "I riferimenti devono trovarsi all’interno di questo CT."
+  },
+  "Referencias: ": {
+    "en": "References: ",
+    "it": "Riferimenti: "
+  },
+  "capa %d → Z %.6f mm": {
+    "en": "layer %d → Z %.6f mm",
+    "it": "strato %d → Z %.6f mm"
+  },
+  "Numeración calibrada con dos cortes identificados por el usuario. Compruebe una tercera capa para validar el ajuste.": {
+    "en": "Numbering calibrated using two user-identified slices. Check a third layer to validate the fit.",
+    "it": "Numerazione calibrata con due sezioni identificate dall’utente. Verifica un terzo strato per validare l’adattamento."
+  },
+  "Origen automático: capa 1 en el inicio del CT. La distribución geométrica no está registrada con los logs.": {
+    "en": "Automatic origin: layer 1 at the start of the CT. Geometric spacing has not been registered to the logs.",
+    "it": "Origine automatica: strato 1 all’inizio del CT. La distribuzione geometrica non è registrata con i log."
+  },
+  "Aviso: calculada %.3f µm ≠ esperada %.3f µm. Diferencia: %+.3f µm (%+.2f%%). El cálculo usa el volumen CT y %d intervalos, no mide el espesor real de fabricación.": {
+    "en": "Warning: calculated %.3f µm ≠ expected %.3f µm. Difference: %+.3f µm (%+.2f%%). The calculation uses the CT volume and %d intervals; it does not measure actual build thickness.",
+    "it": "Avviso: calcolata %.3f µm ≠ prevista %.3f µm. Differenza: %+.3f µm (%+.2f%%). Il calcolo usa il volume CT e %d intervalli; non misura lo spessore reale di fabbricazione."
+  },
+  "La altura calculada coincide con la esperada dentro de la tolerancia numérica (0,001 µm). Extensión del volumen CT; no del material segmentado.": {
+    "en": "Calculated and expected heights agree within numerical tolerance (0.001 µm). CT volume extent, not segmented material.",
+    "it": "Le altezze calcolata e prevista coincidono entro la tolleranza numerica (0,001 µm). Estensione del volume CT, non del materiale segmentato."
+  },
+  "Calibración por referencias: %.3f µm/capa; esperada %.3f µm (%+.2f%%). La altura total/N es solo informativa y no determina esta numeración.": {
+    "en": "Reference calibration: %.3f µm/layer; expected %.3f µm (%+.2f%%). Total height/N is informative only and does not determine this numbering.",
+    "it": "Calibrazione con riferimenti: %.3f µm/strato; prevista %.3f µm (%+.2f%%). L’altezza totale/N è solo informativa e non determina questa numerazione."
+  },
+  "Altura CT: %.3f mm · unas %d capas a %.3f mm. %s": {
+    "en": "CT height: %.3f mm · about %d layers at %.3f mm. %s",
+    "it": "Altezza CT: %.3f mm · circa %d strati a %.3f mm. %s"
+  },
+  "El rango solicitado excede el CT; los cortes fuera se registrarán sin imagen.": {
+    "en": "The requested range exceeds the CT; out-of-volume slices will be recorded without images.",
+    "it": "L’intervallo richiesto supera il CT; le sezioni esterne saranno registrate senza immagini."
+  },
+  "El rango solicitado cabe en la altura del CT.": {
+    "en": "The requested range fits within the CT height.",
+    "it": "L’intervallo richiesto rientra nell’altezza del CT."
+  },
+  "Límites del volumen CT completo, no de material segmentado. ": {
+    "en": "Bounds of the full CT volume, not segmented material. ",
+    "it": "Limiti dell’intero volume CT, non del materiale segmentato. "
+  },
+  "Se aplica la alineación CT → máquina de la configuración cargada.": {
+    "en": "The CT → machine alignment from the loaded configuration is applied.",
+    "it": "Si applica l’allineamento CT → macchina della configurazione caricata."
+  },
+  "Coordenadas de escena CT. No hay alineación con los logs cargada; la superposición no está registrada.": {
+    "en": "CT scene coordinates. No log alignment loaded; the overlay is not registered.",
+    "it": "Coordinate della scena CT. Nessun allineamento con i log caricato; la sovrapposizione non è registrata."
+  },
+  "Proyecto CT": {
+    "en": "CT project",
+    "it": "Progetto CT"
+  },
+  "Carpeta donde crear la exportación": {
+    "en": "Export destination folder",
+    "it": "Cartella di destinazione dell’esportazione"
+  },
+  "Preparación interrumpida": {
+    "en": "Preparation interrupted",
+    "it": "Preparazione interrotta"
+  },
+  "%p% · %v/%m capas procesadas · interrumpida": {
+    "en": "%p% · %v/%m layers processed · interrupted",
+    "it": "%p% · %v/%m strati elaborati · interrotta"
+  },
+  "%p% · %v/%m capas procesadas · terminado": {
+    "en": "%p% · %v/%m layers processed · complete",
+    "it": "%p% · %v/%m strati elaborati · completata"
+  },
+  "%p% · %v/%m capas procesadas": {
+    "en": "%p% · %v/%m layers processed",
+    "it": "%p% · %v/%m strati elaborati"
+  },
+  "No se pudo completar": {
+    "en": "Unable to complete",
+    "it": "Impossibile completare"
+  },
+  "Proyecto leído. ": {
+    "en": "Project read. ",
+    "it": "Progetto letto. "
+  },
+  "Objetos omitidos: ": {
+    "en": "Skipped objects: ",
+    "it": "Oggetti omessi: "
+  },
+  "%s · %s vóxeles · paso %s mm. Volumen completo, sin máscaras de análisis.": {
+    "en": "%s · %s voxels · spacing %s mm. Full volume, no analysis masks.",
+    "it": "%s · %s voxel · passo %s mm. Volume completo, senza maschere di analisi."
+  },
+  "Cargando objeto…": {
+    "en": "Loading object…",
+    "it": "Caricamento oggetto…"
+  },
+  "Primero pulse «Leer objetos del proyecto».": {
+    "en": "Click “Read project objects” first.",
+    "it": "Premi prima «Leggi oggetti del progetto»."
+  },
+  "Corte CT solicitado: Z=%.6f mm": {
+    "en": "Requested CT slice: Z=%.6f mm",
+    "it": "Sezione CT richiesta: Z=%.6f mm"
+  },
+  "Actualizando corte CT…": {
+    "en": "Updating CT slice…",
+    "it": "Aggiornamento sezione CT…"
+  },
+  "Z=%.6f mm · fuera del volumen CT": {
+    "en": "Z=%.6f mm · outside CT volume",
+    "it": "Z=%.6f mm · fuori dal volume CT"
+  },
+  "No hay datos CT en ese plano.": {
+    "en": "No CT data at this plane.",
+    "it": "Nessun dato CT su questo piano."
+  },
+  "Corte CT visible: Z=%.6f mm · mismo plano amarillo del panel 3D": {
+    "en": "Visible CT slice: Z=%.6f mm · same yellow plane as the 3D panel",
+    "it": "Sezione CT visibile: Z=%.6f mm · stesso piano giallo del pannello 3D"
+  },
+  "Actualizando figura de pulsos…": {
+    "en": "Updating pulse figure…",
+    "it": "Aggiornamento figura degli impulsi…"
+  },
+  "Log solicitado: capa %d": {
+    "en": "Requested log: layer %d",
+    "it": "Log richiesto: strato %d"
+  },
+  "Capa %d · %d puntos con láser encendido": {
+    "en": "Layer %d · %d laser-on points",
+    "it": "Strato %d · %d punti con laser acceso"
+  },
+  "Zona de la muestra en coordenadas de máquina.": {
+    "en": "Specimen region in machine coordinates.",
+    "it": "Zona del campione in coordinate macchina."
+  },
+  "Sin pulsos en esta zona.": {
+    "en": "No pulses in this region.",
+    "it": "Nessun impulso in questa zona."
+  },
+  "No se encontró el log de esta capa.": {
+    "en": "Log not found for this layer.",
+    "it": "Log non trovato per questo strato."
+  },
+  "Preparando figuras de pulsos…": {
+    "en": "Preparing pulse figures…",
+    "it": "Preparazione figure degli impulsi…"
+  },
+  "%p% · %v/%m figuras · terminado": {
+    "en": "%p% · %v/%m figures · complete",
+    "it": "%p% · %v/%m figure · completata"
+  },
+  "Figuras de pulsos guardadas en ": {
+    "en": "Pulse figures saved to ",
+    "it": "Figure degli impulsi salvate in "
+  },
+  "Construyendo superficie 3D reducida…": {
+    "en": "Building reduced 3D surface…",
+    "it": "Costruzione superficie 3D ridotta…"
+  },
+  "Objeto 3D cargado · arrastre para girar · el plano amarillo indica la capa seleccionada.": {
+    "en": "3D object loaded · drag to rotate · yellow plane marks the selected slice.",
+    "it": "Oggetto 3D caricato · trascina per ruotare · il piano giallo indica la sezione selezionata."
+  },
+  "Extrayendo CT y leyendo disparos…": {
+    "en": "Extracting CT and reading laser points…",
+    "it": "Estrazione CT e lettura punti laser…"
+  },
+  "Capa %d → Z %.6f mm · %d disparos · %.1f%% del recorte dentro del volumen. Correspondencia pendiente de validación.": {
+    "en": "Layer %d → Z %.6f mm · %d laser points · %.1f%% of crop inside volume. Mapping awaiting validation.",
+    "it": "Strato %d → Z %.6f mm · %d punti laser · %.1f%% della zona nel volume. Corrispondenza da validare."
+  },
+  "Preparando volumen…": {
+    "en": "Preparing volume…",
+    "it": "Preparazione volume…"
+  },
+  "Exportación terminada: ": {
+    "en": "Export complete: ",
+    "it": "Esportazione completata: "
+  },
+  " · correspondencia configurada, no validada independientemente.": {
+    "en": " · configured mapping, not independently validated.",
+    "it": " · corrispondenza configurata, non validata indipendentemente."
+  },
+  "Cancelando al terminar la operación actual…": {
+    "en": "Cancelling after the current operation…",
+    "it": "Annullamento al termine dell’operazione corrente…"
+  },
+  "Configure reference_figures en el JSON para abrir figuras existentes.": {
+    "en": "Set reference_figures in the JSON to open existing figures.",
+    "it": "Imposta reference_figures nel JSON per aprire le figure esistenti."
+  },
+  "No hay figura existente para esa capa: ": {
+    "en": "No existing figure for this layer: ",
+    "it": "Nessuna figura esistente per questo strato: "
+  },
+  "Guardar configuración": {
+    "en": "Save configuration",
+    "it": "Salva configurazione"
+  },
+  "Cargar configuración": {
+    "en": "Load configuration",
+    "it": "Carica configurazione"
+  },
+  "Capas 1 a %d · origen en el extremo inicial del CT según el sentido elegido. Compruebe sentido, cobertura y alineación.": {
+    "en": "Layers 1 to %d · origin at the start of CT in the selected direction. Check direction, coverage and alignment.",
+    "it": "Strati da 1 a %d · origine all’inizio del CT nella direzione selezionata. Verifica direzione, copertura e allineamento."
+  },
+  "Configuración con dos cortes identificados; comprobar la calibración con otra capa.": {
+    "en": "Configuration with two identified slices; check calibration using another layer.",
+    "it": "Configurazione con due sezioni identificate; verifica la calibrazione con un altro strato."
+  },
+  "Cancelando. Cierre la ventana cuando termine la operación actual.": {
+    "en": "Cancelling. Close the window when the current operation finishes.",
+    "it": "Annullamento. Chiudi la finestra al termine dell’operazione corrente."
+  },
+  "Operación cancelada. Si había exportación, se conserva su estado parcial.": {
+    "en": "Operation cancelled. Partial export results are preserved.",
+    "it": "Operazione annullata. I risultati parziali dell’esportazione sono conservati."
+  },
+  "Exportando capa %d (%d/%d)": {
+    "en": "Exporting layer %d (%d/%d)",
+    "it": "Esportazione strato %d (%d/%d)"
+  },
+  "Reconstruyendo pulsos: capa %d (%d/%d)…": {
+    "en": "Reconstructing pulses: layer %d (%d/%d)…",
+    "it": "Ricostruzione impulsi: strato %d (%d/%d)…"
+  },
+  "Los parámetros deben ser finitos.": {
+    "en": "Parameters must be finite.",
+    "it": "I parametri devono essere finiti."
+  },
+  "Rango de capas inválido (máximo 10001).": {
+    "en": "Invalid layer range (maximum 10001).",
+    "it": "Intervallo di strati non valido (massimo 10001)."
+  },
+  "El recorte X/Y debe tener dimensiones positivas.": {
+    "en": "The X/Y region must have positive dimensions.",
+    "it": "La zona X/Y deve avere dimensioni positive."
+  },
+  "Paso y contraste inválidos.": {
+    "en": "Invalid spacing or contrast.",
+    "it": "Passo o contrasto non validi."
+  },
+  "Sentido u orden de bytes inválido.": {
+    "en": "Invalid direction or byte order.",
+    "it": "Direzione o ordine dei byte non validi."
+  },
+  "Número total de capas o espesor esperado inválido.": {
+    "en": "Invalid total layer count or expected thickness.",
+    "it": "Numero totale di strati o spessore previsto non valido."
+  },
+  "Demasiados píxeles: aumente el paso de imagen.": {
+    "en": "Too many pixels: increase image spacing.",
+    "it": "Troppi pixel: aumenta il passo dell’immagine."
+  },
+  "Se necesitan al menos dos capas para distribuir los extremos.": {
+    "en": "At least two layers are needed to distribute the endpoints.",
+    "it": "Servono almeno due strati per distribuire gli estremi."
+  },
+  "Asigne exactamente dos referencias.": {
+    "en": "Assign exactly two references.",
+    "it": "Assegna esattamente due riferimenti."
+  },
+  "Referencia inválida: revise número de capa y posición CT.": {
+    "en": "Invalid reference: check layer number and CT position.",
+    "it": "Riferimento non valido: verifica numero di strato e posizione CT."
+  },
+  "Las referencias deben tener números de capa distintos.": {
+    "en": "References must have different layer numbers.",
+    "it": "I riferimenti devono avere numeri di strato diversi."
+  },
+  "Las referencias deben estar en posiciones Z distintas.": {
+    "en": "References must have different Z positions.",
+    "it": "I riferimenti devono avere posizioni Z diverse."
+  },
+  "El plano/recorte está completamente fuera del volumen (capa %d).": {
+    "en": "The plane/region is completely outside the volume (layer %d).",
+    "it": "Il piano/la zona è completamente fuori dal volume (strato %d)."
+  },
+  "No hay volúmenes en la escena.": {
+    "en": "No volumes in the scene.",
+    "it": "Nessun volume nella scena."
+  },
+  "No hay volúmenes compatibles.": {
+    "en": "No compatible volumes.",
+    "it": "Nessun volume compatibile."
+  },
+  "Objeto con máscara: seleccione el volumen completo; no se aplican máscaras VG": {
+    "en": "Masked object: select the full volume; VG masks are not applied",
+    "it": "Oggetto con maschera: seleziona il volume completo; le maschere VG non vengono applicate"
+  },
+  "Resolución inválida": {
+    "en": "Invalid resolution",
+    "it": "Risoluzione non valida"
+  },
+  "Origen de rejilla distinto de cero: requiere adaptación": {
+    "en": "Nonzero grid origin: adaptation required",
+    "it": "Origine della griglia diversa da zero: adattamento necessario"
+  },
+  "Transformación de escena no disponible": {
+    "en": "Scene transform unavailable",
+    "it": "Trasformazione della scena non disponibile"
+  },
+  "Número de cortes incompatible con el volumen": {
+    "en": "Slice count incompatible with volume",
+    "it": "Numero di sezioni incompatibile con il volume"
+  },
+  "Falta posición de un corte": {
+    "en": "Missing slice position",
+    "it": "Posizione di una sezione mancante"
+  },
+  "Caché incompatible: ": {
+    "en": "Incompatible cache: ",
+    "it": "Cache incompatibile: "
+  },
+  "Tamaño descomprimido incorrecto: ": {
+    "en": "Incorrect decompressed size: ",
+    "it": "Dimensione decompressa non corretta: "
+  },
+  "Log no encontrado": {
+    "en": "Log not found",
+    "it": "Log non trovato"
+  },
+  "Sin pulsos en esta zona": {
+    "en": "No pulses in this region",
+    "it": "Nessun impulso in questa zona"
+  },
+  "Demand X (mm)": {
+    "en": "Demand X (mm)",
+    "it": "X richiesta (mm)"
+  },
+  "Demand Y (mm)": {
+    "en": "Demand Y (mm)",
+    "it": "Y richiesta (mm)"
+  },
+  "Máquina X (mm)": {
+    "en": "Machine X (mm)",
+    "it": "Macchina X (mm)"
+  },
+  "Máquina Y (mm)": {
+    "en": "Machine Y (mm)",
+    "it": "Macchina Y (mm)"
+  },
+  "Coordenadas demandadas en log": {
+    "en": "Demanded coordinates in log",
+    "it": "Coordinate richieste nel log"
+  },
+  "Superposición": {
+    "en": "Overlay",
+    "it": "Sovrapposizione"
+  },
+  "Capa %d — CT Z=%.4f mm — correspondencia configurada, pendiente de validación": {
+    "en": "Layer %d — CT Z=%.4f mm — configured mapping, awaiting validation",
+    "it": "Strato %d — CT Z=%.4f mm — corrispondenza configurata, da validare"
+  },
+  "Cargue un objeto CT para ver su superficie.": {
+    "en": "Load a CT object to view its surface.",
+    "it": "Carica un oggetto CT per visualizzarne la superficie."
+  },
+  "Escena X (mm)": {
+    "en": "Scene X (mm)",
+    "it": "Scena X (mm)"
+  },
+  "Escena Y (mm)": {
+    "en": "Scene Y (mm)",
+    "it": "Scena Y (mm)"
+  },
+  "Escena Z (mm)": {
+    "en": "Scene Z (mm)",
+    "it": "Scena Z (mm)"
+  },
+  "%s · vista reducida 1:%d": {
+    "en": "%s · reduced view 1:%d",
+    "it": "%s · vista ridotta 1:%d"
+  },
+  "El umbral 3D debe estar entre %.1f y %.1f.": {
+    "en": "The 3D threshold must be between %.1f and %.1f.",
+    "it": "La soglia 3D deve essere compresa tra %.1f e %.1f."
+  },
+  "El proyecto no contiene VGLScene.": {
+    "en": "The project has no VGLScene.",
+    "it": "Il progetto non contiene VGLScene."
+  },
+  "Dimensiones no admitidas": {
+    "en": "Unsupported dimensions",
+    "it": "Dimensioni non supportate"
+  },
+  "Solo se admite UInt16": {
+    "en": "Only UInt16 is supported",
+    "it": "È supportato solo UInt16"
+  },
+  "Los datos deben estar recogidos en [vg-data] junto al VGL": {
+    "en": "Data must be stored in [vg-data] next to the VGL",
+    "it": "I dati devono trovarsi in [vg-data] accanto al VGL"
+  },
+  "Cabecera de volumen no admitida": {
+    "en": "Unsupported volume header",
+    "it": "Intestazione del volume non supportata"
+  },
+  "Cada gzip debe ser un corte XY completo": {
+    "en": "Each gzip must contain a complete XY slice",
+    "it": "Ogni gzip deve contenere una sezione XY completa"
+  },
+  "Rejilla nativa oblicua o no uniforme no admitida": {
+    "en": "Oblique or nonuniform native grid not supported",
+    "it": "Griglia nativa obliqua o non uniforme non supportata"
+  },
+  "Cortes ausentes o espaciado irregular": {
+    "en": "Missing slices or irregular spacing",
+    "it": "Sezioni mancanti o spaziatura irregolare"
+  },
+  "Faltan archivos gzip junto al proyecto": {
+    "en": "Missing gzip files next to the project",
+    "it": "File gzip mancanti accanto al progetto"
+  },
+  "Leyendo volumen: %d/%d": {
+    "en": "Reading volume: %d/%d",
+    "it": "Lettura volume: %d/%d"
+  }
+}

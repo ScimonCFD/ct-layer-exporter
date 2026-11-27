@@ -24,6 +24,12 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 
 El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el volumen original e interpolación lineal. El umbral 3D no segmenta ni modifica los cortes exportados.
 
+## Idioma
+
+El selector **Idioma / Language / Lingua**, en la parte superior, permite cambiar entre **Español**, **English** e **Italiano** sin reiniciar la herramienta ni modificar la Z, las referencias, los límites o la exportación en curso. Traduce controles, avisos y progreso. Las figuras nuevas usan el idioma seleccionado al iniciar su generación; los archivos ya exportados se conservan.
+
+La preferencia se guarda en `ct_export/ui_preferences.json` dentro del espacio de trabajo y se recupera al abrir la herramienta. Se puede cambiar su ubicación con `CT_EXPORT_UI_PREFERENCES` o forzar un idioma de inicio con `CT_EXPORT_UI_LANGUAGE=es`, `en` o `it`. La preferencia es independiente de la configuración geométrica del CT.
+
 ## Calibrar la numeración con cortes reconocibles
 
 La pestaña **Objeto 3D · corte CT · pulsos** muestra tres paneles simultáneos: el objeto con su plano amarillo, la imagen extraída directamente del CT en esa misma Z y los puntos reconstruidos del log de una capa elegida. La barra Z y el campo **Escribir Z del plano (mm)** mueven el plano y el corte juntos. **Ir a Z**, **Z mín** y **Z máx** permiten elegir una posición directamente. Cambiar **Capa a comparar** también actualiza el plano y el CT según la numeración actual.

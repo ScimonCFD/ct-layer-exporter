@@ -9,6 +9,9 @@ from PySide6.QtWidgets import QWidget, QVBoxLayout
 from PySide6.QtCore import Qt, QEvent
 
 
+from i18n import translate
+
+
 def surface_mesh(data, volume, threshold, max_axis=128):
     """Preview only: downsample without changing exported voxel data."""
     stride=max(1,int(np.ceil(max(data.shape)/max_axis)))
@@ -39,6 +42,14 @@ class VolumeViewer(QWidget):
         self.canvas.installEventFilter(self)
         self.canvas.setMouseTracking(True)
         self.axes.text2D(.08,.5,'Cargue un objeto CT para ver su superficie.',transform=self.axes.transAxes,color='white')
+        self._localized_texts=None;self.retranslate()
+
+    def retranslate(self):
+        if self._localized_texts is None:
+            artists=list(self.axes.texts)+[self.axes.title,self.axes.xaxis.label,self.axes.yaxis.label,self.axes.zaxis.label]
+            self._localized_texts=[(artist,artist.get_text()) for artist in artists]
+        for artist,source in self._localized_texts:artist.set_text(translate(source))
+        self.canvas.draw_idle()
 
     def eventFilter(self,watched,event):
         # Qt coordinates cover the whole canvas, including the margins outside
@@ -97,6 +108,7 @@ class VolumeViewer(QWidget):
         ax.set_xlabel('Escena X (mm)',color='white');ax.set_ylabel('Escena Y (mm)',color='white');ax.set_zlabel('Escena Z (mm)',color='white')
         ax.tick_params(colors='#d9e2ef',labelsize=8)
         ax.set_title('%s · vista reducida 1:%d'%(label,stride),color='white',fontsize=10)
+        self._localized_texts=None;self.retranslate()
         for axis in [ax.xaxis,ax.yaxis,ax.zaxis]:axis.set_pane_color((.12,.14,.17,1))
         # Matplotlib's built-in drag handler only works inside the axes.
         ax.disable_mouse_rotation()
