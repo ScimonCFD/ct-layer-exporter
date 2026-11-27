@@ -137,7 +137,10 @@ class Window(QWidget):
         self.slice_z.setKeyboardTracking(False);self.slice_z.setMinimumWidth(150)
         self.slice_z.setToolTip('Escriba la Z en milímetros y pulse Enter o «Ir a Z» para mover el plano y ver el corte CT.')
         zrow=QHBoxLayout();zrow.addWidget(QLabel('Escribir Z del plano (mm):'));zrow.addWidget(self.slice_z)
-        self.go_z=QPushButton('Ir a Z');self.go_z.clicked.connect(self.go_to_z);zrow.addWidget(self.go_z);zrow.addStretch();vp.addLayout(zrow)
+        self.go_z=QPushButton('Ir a Z');self.go_z.clicked.connect(self.go_to_z);zrow.addWidget(self.go_z)
+        self.z_min_btn=QPushButton('Z mín');self.z_min_btn.clicked.connect(lambda:self.go_to_z_boundary(False));zrow.addWidget(self.z_min_btn)
+        self.z_max_btn=QPushButton('Z máx');self.z_max_btn.clicked.connect(lambda:self.go_to_z_boundary(True));zrow.addWidget(self.z_max_btn)
+        zrow.addStretch();vp.addLayout(zrow)
         self.z_slider=QSlider(Qt.Horizontal);self.z_slider.setRange(0,2000);vp.addWidget(self.z_slider)
         self.two_panels=QSplitter(Qt.Horizontal)
         self.viewer=VolumeViewer();self.two_panels.addWidget(self.viewer)
@@ -375,6 +378,15 @@ class Window(QWidget):
     def go_to_z(self):
         self.slice_z.interpretText()
         self.z_changed()
+        self.tabs.setCurrentIndex(0)
+
+    def go_to_z_boundary(self,maximum):
+        try:
+            lo,hi=scene_z_range(self.current_volume())
+        except ValueError as exc:
+            self.error(str(exc));return
+        self.manual_z=hi if maximum else lo
+        self.update_cut_plane()
         self.tabs.setCurrentIndex(0)
 
     def slider_z_changed(self,value):
