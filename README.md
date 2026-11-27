@@ -16,7 +16,7 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 ## Uso
 
 1. Elegir un `.vgl` y pulsar **Leer objetos del proyecto**. Mantener la carpeta `[vg-data]` junto al proyecto.
-2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el ratón para girarla; ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
+2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el botón izquierdo desde cualquier parte del área del visor para girarla, incluidos sus márgenes. La rueda hacia arriba acerca y hacia abajo aleja, sin activar herramientas de la barra. Ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
 3. Configurar la capa de referencia, su Z en el CT, el espesor de fabricación y el sentido de avance. El plano amarillo indica dónde queda el corte seleccionado en el objeto.
 4. Configurar el recorte X/Y y la transformación entre coordenadas de escena CT y máquina. Las coordenadas de ambos sistemas no son intercambiables.
 5. Elegir la carpeta de logs y pulsar **Vista previa** para ver el CT, los disparos o su superposición.

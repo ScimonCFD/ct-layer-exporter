@@ -6,6 +6,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 from PySide6.QtWidgets import QWidget, QVBoxLayout
+from PySide6.QtCore import Qt, QEvent
 
 
 def surface_mesh(data, volume, threshold, max_axis=128):
@@ -33,7 +34,53 @@ class VolumeViewer(QWidget):
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0)
         layout.addWidget(NavigationToolbar2QT(self.canvas,self));layout.addWidget(self.canvas)
         self.plane=None;self.ready=False
+        self._drag_position=None
+        self._initial_spans=None
+        self.canvas.installEventFilter(self)
+        self.canvas.setMouseTracking(True)
         self.axes.text2D(.08,.5,'Cargue un objeto CT para ver su superficie.',transform=self.axes.transAxes,color='white')
+
+    def eventFilter(self,watched,event):
+        # Qt coordinates cover the whole canvas, including the margins outside
+        # the Matplotlib axes. Consume handled events to avoid double rotation.
+        if watched is self.canvas and self.ready:
+            kind=event.type()
+            if kind==QEvent.MouseButtonPress and event.button()==Qt.LeftButton:
+                self._drag_position=event.position()
+                self.canvas.setCursor(Qt.ClosedHandCursor)
+                event.accept();return True
+            if kind==QEvent.MouseMove and self._drag_position is not None:
+                position=event.position();delta=position-self._drag_position
+                self._drag_position=position
+                elevation=float(np.clip(self.axes.elev+delta.y()*.4,-89.9,89.9))
+                self.axes.view_init(elev=elevation,azim=self.axes.azim-delta.x()*.4)
+                self.canvas.draw_idle();event.accept();return True
+            if kind==QEvent.MouseButtonRelease and event.button()==Qt.LeftButton:
+                self._drag_position=None;self.canvas.unsetCursor()
+                event.accept();return True
+            if kind in [QEvent.Hide,QEvent.WindowDeactivate]:
+                self._drag_position=None;self.canvas.unsetCursor()
+            if kind==QEvent.Wheel:
+                steps=event.angleDelta().y()/120
+                if not steps:steps=event.pixelDelta().y()/40
+                self.zoom(steps);event.accept();return True
+        return super().eventFilter(watched,event)
+
+    def zoom(self,steps):
+        """Wheel up zooms in about the current view center, preserving aspect."""
+        if not self.ready or not steps:return
+        bounds=np.array([self.axes.get_xlim3d(),self.axes.get_ylim3d(),self.axes.get_zlim3d()])
+        centers=bounds.mean(axis=1);spans=np.abs(bounds[:,1]-bounds[:,0])
+        factor=1.2**(-float(np.clip(steps,-20,20)))
+        target=spans*factor
+        scale=target/self._initial_spans
+        factor*=max(1.,1e-3/float(scale.min()))
+        factor*=min(1.,1e3/float((spans*factor/self._initial_spans).max()))
+        half=spans*factor/2
+        self.axes.set_xlim3d(centers[0]-half[0],centers[0]+half[0])
+        self.axes.set_ylim3d(centers[1]-half[1],centers[1]+half[1])
+        self.axes.set_zlim3d(centers[2]-half[2],centers[2]+half[2])
+        self.canvas.draw_idle()
 
     def set_mesh(self,vertices,faces,label,stride):
         ax=self.axes;ax.clear()
@@ -51,6 +98,10 @@ class VolumeViewer(QWidget):
         ax.tick_params(colors='#d9e2ef',labelsize=8)
         ax.set_title('%s · vista reducida 1:%d'%(label,stride),color='white',fontsize=10)
         for axis in [ax.xaxis,ax.yaxis,ax.zaxis]:axis.set_pane_color((.12,.14,.17,1))
+        # Matplotlib's built-in drag handler only works inside the axes.
+        ax.disable_mouse_rotation()
+        self._drag_position=None
+        self._initial_spans=np.array([np.ptp(ax.get_xlim3d()),np.ptp(ax.get_ylim3d()),np.ptp(ax.get_zlim3d())])
         self.plane=None;self.ready=True;self.canvas.draw_idle()
 
     def set_cut(self,settings,layer):

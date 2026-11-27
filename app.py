@@ -111,7 +111,7 @@ class Window(QWidget):
         controls=QHBoxLayout();self.mesh_threshold=QDoubleSpinBox();self.mesh_threshold.setRange(0,65535);self.mesh_threshold.setValue(3900);controls.addWidget(QLabel('Umbral superficie 3D'));controls.addWidget(self.mesh_threshold)
         self.mesh_btn=QPushButton('Actualizar visor 3D');self.mesh_btn.clicked.connect(self.build_3d);controls.addWidget(self.mesh_btn);vp.addLayout(controls)
         self.viewer=VolumeViewer();vp.addWidget(self.viewer,1)
-        vp.addWidget(QLabel('Arrastre para girar · plano amarillo: corte seleccionado · superficie reducida solo para visualización.'))
+        vp.addWidget(QLabel('Arrastre desde cualquier parte para girar · rueda: zoom · plano amarillo: corte seleccionado.'))
         self.tabs.addTab(viewer_page,'Objeto 3D')
         slices=QWidget();sl=QVBoxLayout(slices)
         self.preview_kind=QComboBox();self.preview_kind.addItems(['CT, puntos y superposición','Solo CT']);self.preview_kind.currentIndexChanged.connect(self.render_preview);sl.addWidget(self.preview_kind)
