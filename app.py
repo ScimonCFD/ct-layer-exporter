@@ -1,0 +1,317 @@
+"""Small desktop CT exporter. Run with Python from any directory."""
+import json
+import sys
+import tempfile
+import threading
+import os
+from datetime import datetime
+from pathlib import Path
+
+from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer
+from PySide6.QtGui import QPixmap, QDesktopServices
+from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
+    QFormLayout, QLineEdit, QPushButton, QFileDialog, QComboBox, QDoubleSpinBox,
+    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget)
+
+from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
+                    comparison, export_series, visible, Cancelled)
+from PIL import Image
+import numpy as np
+from viewer import VolumeViewer, surface_mesh
+
+DEFAULT_PROJECT = os.environ.get('CT_EXPORT_PROJECT','')
+
+
+class Worker(QThread):
+    progress = Signal(str)
+    result = Signal(object)
+    failed = Signal(str)
+    def __init__(self, fn):
+        super().__init__()
+        self.fn = fn
+        self.stop = threading.Event()
+    def run(self):
+        try:
+            self.result.emit(self.fn(self.progress.emit, self.stop.is_set))
+        except Cancelled:
+            self.failed.emit('Operación cancelada. Si había exportación, se conserva su estado parcial.')
+        except Exception as exc:
+            self.failed.emit(str(exc))
+
+
+class Window(QWidget):
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle('CT por capa · Visor 3D y exportación')
+        self.resize(1400, 850)
+        self.worker = None
+        self.volumes = []
+        self.loaded_path = ''
+        self.last_preview = None
+        self.restoring_config = False
+        self.desired_volume = ''
+        self.current_preset = None
+        self.hidden_settings = {}
+        self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
+        self.fields = {}
+        main = QVBoxLayout(self)
+        self.banner = QLabel('Configure una capa de referencia y su Z en el CT. La correspondencia con los logs requiere validación.')
+        self.banner.setWordWrap(True)
+        self.banner.setStyleSheet('background:#fff1cc;color:#4d3900;padding:10px;')
+        main.addWidget(self.banner)
+        split = QSplitter(Qt.Horizontal)
+        main.addWidget(split, 1)
+        left = QWidget(); layout = QVBoxLayout(left)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(left)
+        split.addWidget(scroll)
+        source = QGroupBox('1 · Cargar objeto CT'); form = QFormLayout(source)
+        self.project = QLineEdit(DEFAULT_PROJECT)
+        b = QPushButton('Cargar .vgl…'); b.clicked.connect(self.browse_project)
+        row = QHBoxLayout(); row.addWidget(self.project); row.addWidget(b); form.addRow('Proyecto', row)
+        self.load_btn = QPushButton('Leer objetos del proyecto'); self.load_btn.clicked.connect(self.inspect)
+        form.addRow(self.load_btn)
+        self.objects = QComboBox(); self.objects.currentIndexChanged.connect(self.object_changed)
+        form.addRow('Objeto', self.objects)
+        self.info = QLabel('Seleccione un proyecto VGL con sus datos [vg-data].'); self.info.setWordWrap(True); form.addRow(self.info)
+        layout.addWidget(source)
+        layers = QGroupBox('2 · Capas y altura'); form = QFormLayout(layers)
+        for key, title, default in [('first','Primera capa',1),('last','Última capa',100),('anchor_layer','Capa de referencia',1)]:
+            w = QSpinBox(); w.setRange(1,100000); w.setValue(default); self.fields[key]=w; form.addRow(title,w)
+        self.number(form,'anchor_z','Z CT de referencia (mm)',0,6)
+        self.number(form,'layer_step','Espesor de capa (mm)',.03,6,minimum=.000001)
+        self.direction = QComboBox(); self.direction.addItem('+Z al aumentar capa (por confirmar)',1); self.direction.addItem('−Z al aumentar capa (por confirmar)',-1)
+        form.addRow('Sentido de fabricación',self.direction)
+        self.number(form,'pixel','Paso del píxel (mm)',.015913,6,minimum=.001)
+        self.byte_order=QComboBox(); self.byte_order.addItem('Little endian (usado en la prueba)','little');self.byte_order.addItem('Big endian','big');form.addRow('Bytes del volumen',self.byte_order)
+        layout.addWidget(layers)
+        align = QGroupBox('3 · Región y alineación X/Y'); form=QFormLayout(align)
+        defaults=Settings()
+        for key,label in [('xmin','X mínima máquina (mm)'),('xmax','X máxima máquina (mm)'),('ymin','Y mínima máquina (mm)'),('ymax','Y máxima máquina (mm)'),('tx','Traslación CT → máquina X (mm)'),('ty','Traslación CT → máquina Y (mm)'),('angle','Rotación CT → máquina (°)')]:
+            self.number(form,key,label,getattr(defaults,key),6)
+        preset=QPushButton('Reaplicar alineación de la configuración cargada');preset.clicked.connect(self.preset);form.addRow(preset)
+        note=QLabel('La alineación pertenece al objeto y a la impresión usados para calibrarla. Revísela al cargar otro objeto.');note.setWordWrap(True);form.addRow(note)
+        layout.addWidget(align)
+        contrast=QGroupBox('4 · Visualización y logs');form=QFormLayout(contrast)
+        self.number(form,'black','Negro (intensidad)',2700,0,minimum=0)
+        self.number(form,'white','Blanco (intensidad)',8000,0,minimum=1)
+        self.logs=QLineEdit(str(ROOT/'raw data')); b=QPushButton('Elegir…');b.clicked.connect(self.browse_logs)
+        row=QHBoxLayout();row.addWidget(self.logs);row.addWidget(b);form.addRow('Carpeta logs',row)
+        self.comparisons=QCheckBox('Guardar CT + puntos + superposición para cada capa');self.comparisons.setChecked(True);form.addRow(self.comparisons)
+        figbtn=QPushButton('Abrir figura existente de la capa');figbtn.clicked.connect(self.open_reference);form.addRow(figbtn)
+        layout.addWidget(contrast)
+        self.save_cfg=QPushButton('Guardar configuración…');self.save_cfg.clicked.connect(self.save_settings)
+        self.load_cfg=QPushButton('Cargar configuración…');self.load_cfg.clicked.connect(self.load_settings)
+        row=QHBoxLayout();row.addWidget(self.save_cfg);row.addWidget(self.load_cfg);layout.addLayout(row)
+        layout.addStretch()
+        right=QWidget();rl=QVBoxLayout(right);split.addWidget(right);split.setSizes([510,890])
+        row=QHBoxLayout();self.preview_layer=QSpinBox();self.preview_layer.setRange(1,100000);self.preview_layer.setValue(1);row.addWidget(QLabel('Capa a comparar'));row.addWidget(self.preview_layer)
+        self.preview_btn=QPushButton('Vista previa');self.preview_btn.clicked.connect(self.preview);row.addWidget(self.preview_btn);rl.addLayout(row)
+        self.tabs=QTabWidget();rl.addWidget(self.tabs,1)
+        viewer_page=QWidget();vp=QVBoxLayout(viewer_page)
+        controls=QHBoxLayout();self.mesh_threshold=QDoubleSpinBox();self.mesh_threshold.setRange(0,65535);self.mesh_threshold.setValue(3900);controls.addWidget(QLabel('Umbral superficie 3D'));controls.addWidget(self.mesh_threshold)
+        self.mesh_btn=QPushButton('Actualizar visor 3D');self.mesh_btn.clicked.connect(self.build_3d);controls.addWidget(self.mesh_btn);vp.addLayout(controls)
+        self.viewer=VolumeViewer();vp.addWidget(self.viewer,1)
+        vp.addWidget(QLabel('Arrastre para girar · plano amarillo: corte seleccionado · superficie reducida solo para visualización.'))
+        self.tabs.addTab(viewer_page,'Objeto 3D')
+        slices=QWidget();sl=QVBoxLayout(slices)
+        self.preview_kind=QComboBox();self.preview_kind.addItems(['CT, puntos y superposición','Solo CT']);self.preview_kind.currentIndexChanged.connect(self.render_preview);sl.addWidget(self.preview_kind)
+        self.image=QLabel('Cargue un objeto y pulse «Vista previa».');self.image.setAlignment(Qt.AlignCenter);self.image.setMinimumSize(400,300);self.image.setStyleSheet('background:#20242a;color:#dbe2ec;');sl.addWidget(self.image,1)
+        self.tabs.addTab(slices,'Corte y comparación')
+        self.caption=QLabel('Los puntos son coordenadas demandadas registradas por la máquina; no son una medición del material fundido.');self.caption.setWordWrap(True);rl.addWidget(self.caption)
+        row=QHBoxLayout();self.output=QLineEdit(str(ROOT/'ct_export'/'exportacion_gui'));b=QPushButton('Elegir salida…');b.clicked.connect(self.browse_output);row.addWidget(self.output);row.addWidget(b);rl.addLayout(row)
+        row=QHBoxLayout();self.export_btn=QPushButton('Exportar capas');self.export_btn.clicked.connect(self.export);self.cancel_btn=QPushButton('Cancelar');self.cancel_btn.setEnabled(False);self.cancel_btn.clicked.connect(self.cancel);row.addWidget(self.export_btn);row.addWidget(self.cancel_btn);rl.addLayout(row)
+        self.open_btn=QPushButton('Abrir última exportación');self.open_btn.setEnabled(False);self.open_btn.clicked.connect(self.open_output);rl.addWidget(self.open_btn)
+        self.status=QLabel('Preparado.');self.status.setWordWrap(True);main.addWidget(self.status)
+        self.last_output=None
+        self.preview_layer.valueChanged.connect(self.update_cut_plane)
+        for key in ['anchor_layer','anchor_z','layer_step','xmin','xmax','ymin','ymax','tx','ty','angle']:
+            self.fields[key].valueChanged.connect(self.update_cut_plane)
+        self.direction.currentIndexChanged.connect(self.update_cut_plane)
+        preset_path=os.environ.get('CT_EXPORT_PRESET','')
+        if preset_path:
+            QTimer.singleShot(0,lambda:self.apply_configuration(preset_path))
+
+    def number(self,form,key,label,value,decimals,minimum=-100000):
+        w=QDoubleSpinBox();w.setDecimals(decimals);w.setRange(minimum,100000);w.setValue(value);w.setSingleStep(.01 if decimals else 100);self.fields[key]=w;form.addRow(label,w)
+
+    def get_settings(self):
+        s=Settings(**{k:w.value() for k,w in self.fields.items()})
+        s.direction=self.direction.currentData();s.byte_order=self.byte_order.currentData();s.logs=self.logs.text()
+        for key,value in self.hidden_settings.items():setattr(s,key,value)
+        s.validate();return s
+
+    def browse_project(self):
+        path,_=QFileDialog.getOpenFileName(self,'Proyecto CT',str(ROOT),'VGSTUDIO (*.vgl)')
+        if path:
+            self.project.setText(path);self.inspect()
+
+    def browse_logs(self):
+        path=QFileDialog.getExistingDirectory(self,'Carpeta logs',self.logs.text())
+        if path:self.logs.setText(path)
+
+    def browse_output(self):
+        path=QFileDialog.getExistingDirectory(self,'Carpeta donde crear la exportación',str(ROOT/'ct_export'))
+        if path:self.output.setText(str(Path(path)/'exportacion_gui'))
+
+    def run_job(self,fn,done):
+        if self.worker is not None:return
+        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn]:w.setEnabled(False)
+        self.cancel_btn.setEnabled(True)
+        self.worker=Worker(fn)
+        self.worker.progress.connect(self.status.setText)
+        self.worker.result.connect(done)
+        self.worker.failed.connect(self.error)
+        self.worker.finished.connect(self.finished)
+        self.worker.start()
+
+    def finished(self):
+        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn]:w.setEnabled(True)
+        self.cancel_btn.setEnabled(False)
+        self.worker.deleteLater();self.worker=None
+
+    def error(self,text):
+        self.status.setText(text);QMessageBox.warning(self,'No se pudo completar',text)
+
+    def inspect(self):
+        path=self.project.text()
+        def done(result):
+            self.volumes,errors=result;self.loaded_path=str(Path(path).resolve())
+            self.objects.clear()
+            for v in self.volumes:self.objects.addItem(v.name)
+            if self.desired_volume:
+                index=self.objects.findText(self.desired_volume)
+                if index>=0:self.objects.setCurrentIndex(index)
+                self.desired_volume=''
+            if not self.restoring_config:
+                for key in ['tx','ty','angle']:self.fields[key].setValue(0)
+                v=self.volumes[self.objects.currentIndex()]
+                half=np.array(v.grid)*v.spacing/2
+                corners=np.array([[x,y,z,1] for x in [-half[0],half[0]] for y in [-half[1],half[1]] for z in [-half[2],half[2]]])
+                world=corners@np.array(v.matrix).reshape(4,4)
+                for key,value in [('xmin',world[:,0].min()),('xmax',world[:,0].max()),('ymin',world[:,1].min()),('ymax',world[:,1].max())]:self.fields[key].setValue(value)
+            self.restoring_config=False
+            self.object_changed()
+            self.status.setText('Proyecto leído. '+('Objetos omitidos: '+'; '.join(errors) if errors else ''))
+            QTimer.singleShot(150,self.build_3d)
+        self.run_job(lambda progress,cancel:read_project(path),done)
+
+    def object_changed(self):
+        k=self.objects.currentIndex()
+        if 0<=k<len(self.volumes):
+            v=self.volumes[k];self.info.setText('%s · %s vóxeles · paso %s mm. Volumen completo, sin máscaras de análisis.'%(v.name,' × '.join(map(str,v.grid)),', '.join('%.6f'%x for x in v.spacing)))
+            if hasattr(self,'viewer'):
+                self.viewer.ready=False
+
+    def current_volume(self):
+        if str(Path(self.project.text()).resolve())!=self.loaded_path or not self.volumes:
+            raise ValueError('Primero pulse «Leer objetos del proyecto».')
+        return self.volumes[self.objects.currentIndex()]
+
+    def preset(self):
+        s=self.current_preset or Settings()
+        for key in ['xmin','xmax','ymin','ymax','tx','ty','angle']:self.fields[key].setValue(getattr(s,key))
+        self.status.setText('Alineación reaplicada; compruebe la vista previa para este objeto.')
+
+    def update_cut_plane(self):
+        try:self.viewer.set_cut(self.get_settings(),self.preview_layer.value())
+        except (ValueError,AttributeError):pass
+
+    def build_3d(self):
+        if self.worker is not None:return
+        try:v=self.current_volume();s=self.get_settings();threshold=self.mesh_threshold.value()
+        except Exception as e:self.error(str(e));return
+        def work(progress,cancel):
+            data=load_volume(v,CACHE,s.byte_order,progress,cancel)
+            if cancel():raise Cancelled()
+            progress('Construyendo superficie 3D reducida…')
+            return surface_mesh(data,v,threshold)
+        def done(result):
+            vertices,faces,stride=result
+            self.viewer.set_mesh(vertices,faces,v.name,stride);self.update_cut_plane();self.tabs.setCurrentIndex(0)
+            self.status.setText('Objeto 3D cargado · arrastre para girar · el plano amarillo indica la capa seleccionada.')
+        self.run_job(work,done)
+
+    def preview(self):
+        try:v=self.current_volume();s=self.get_settings();layer=self.preview_layer.value()
+        except Exception as e:self.error(str(e));return
+        def work(progress,cancel):
+            data=load_volume(v,CACHE,s.byte_order,progress,cancel)
+            if cancel():raise Cancelled()
+            progress('Extrayendo CT y leyendo disparos…')
+            im,meta=sample(v,data,s,layer);x,y,source=shots(layer,s)
+            comp=Path(self.temp.name)/'comparison.png';ct=Path(self.temp.name)/'ct.png'
+            comparison(im,meta,x,y,comp);Image.fromarray(visible(im,s)).save(str(ct))
+            return dict(comparison=str(comp),ct=str(ct),meta=meta,count=len(x),source=source)
+        def done(result):
+            self.last_preview=result;self.tabs.setCurrentIndex(1);self.render_preview();self.update_cut_plane()
+            self.status.setText('Capa %d → Z %.6f mm · %d disparos · %.1f%% del recorte dentro del volumen. Correspondencia pendiente de validación.'%(layer,result['meta']['ct_scene_z_mm'],result['count'],100*result['meta']['inside_volume_fraction']))
+            if not result['source']:self.status.setText(self.status.text()+' No se encontró el log de esta capa.')
+        self.run_job(work,done)
+
+    def render_preview(self):
+        if not self.last_preview:return
+        key='ct' if self.preview_kind.currentIndex()==1 else 'comparison'
+        pix=QPixmap(self.last_preview[key]);self.image.setPixmap(pix.scaled(self.image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if hasattr(self,'preview_kind'):self.render_preview()
+
+    def export(self):
+        try:v=self.current_volume();s=self.get_settings()
+        except Exception as e:self.error(str(e));return
+        base=Path(self.output.text()).expanduser().resolve()
+        output=base/('capas_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
+        with_comp=self.comparisons.isChecked()
+        def work(progress,cancel):
+            data=load_volume(v,CACHE,s.byte_order,progress,cancel)
+            return str(export_series(v,data,s,output,with_comp,progress,cancel))
+        def done(result):
+            self.last_output=result;self.open_btn.setEnabled(True)
+            self.status.setText('Exportación terminada: '+result+' · correspondencia configurada, no validada independientemente.')
+        self.run_job(work,done)
+
+    def cancel(self):
+        if self.worker:self.worker.stop.set();self.status.setText('Cancelando al terminar la operación actual…')
+
+    def open_output(self):
+        if self.last_output:QDesktopServices.openUrl(QUrl.fromLocalFile(self.last_output))
+
+    def open_reference(self):
+        s=self.get_settings()
+        if not s.reference_figures:self.error('Configure reference_figures en el JSON para abrir figuras existentes.');return
+        path=Path(s.reference_figures)/('layer_%04d_roi_points.png'%self.preview_layer.value())
+        if path.exists():QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+        else:self.error('No hay figura existente para esa capa: '+str(path))
+
+    def save_settings(self):
+        try:s=self.get_settings()
+        except Exception as e:self.error(str(e));return
+        p,_=QFileDialog.getSaveFileName(self,'Guardar configuración',str(ROOT/'ct_export/gui_config.json'),'JSON (*.json)')
+        if p:Path(p).write_text(json.dumps({'project':self.project.text(),'volume_name':self.objects.currentText(),'settings':s.__dict__},indent=2))
+
+    def load_settings(self):
+        p,_=QFileDialog.getOpenFileName(self,'Cargar configuración',str(ROOT/'ct_export'),'JSON (*.json)')
+        if not p:return
+        self.apply_configuration(p)
+
+    def apply_configuration(self,p):
+        try:
+            cfg=json.loads(Path(p).read_text());s=Settings(**cfg['settings']);s.validate();self.current_preset=s
+            self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures']}
+            for key,w in self.fields.items():w.setValue(getattr(s,key))
+            self.direction.setCurrentIndex(0 if s.direction==1 else 1)
+            self.byte_order.setCurrentIndex(0 if s.byte_order=='little' else 1)
+            self.logs.setText(s.logs);self.project.setText(cfg['project']);self.restoring_config=True;self.desired_volume=cfg.get('volume_name','');self.inspect()
+            self.preview_layer.setValue(s.anchor_layer)
+            self.banner.setText('Referencia configurada: capa %d → CT Z=%.4f mm. Sentido Z y alineación requieren validación.'%(s.anchor_layer,s.anchor_z))
+        except Exception as e:self.error(str(e))
+
+    def closeEvent(self,event):
+        if self.worker:
+            self.cancel();event.ignore();self.status.setText('Cancelando. Cierre la ventana cuando termine la operación actual.')
+        else:self.temp.cleanup();event.accept()
+
+
+if __name__=='__main__':
+    app=QApplication(sys.argv);window=Window();window.show();sys.exit(app.exec())

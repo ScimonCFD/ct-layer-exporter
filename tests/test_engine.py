@@ -1,0 +1,68 @@
+import tempfile
+import unittest
+import json
+import csv
+from pathlib import Path
+import numpy as np
+import tifffile
+from engine import Volume, Settings, sample, export_series, Cancelled
+
+
+class GeometryTests(unittest.TestCase):
+    def setUp(self):
+        # Analytic intensity field: x + 10*y + 100*z at voxel indices.
+        zz, yy, xx = np.indices((5, 5, 5))
+        self.data = (xx+10*yy+100*zz).astype(np.uint16)
+        self.v = Volume('synthetic.vgl', 'Volume', [5]*3, [1]*3,
+                        np.eye(4).ravel().tolist(), [], 'test')
+        self.s = Settings(first=1,last=2,anchor_layer=1,anchor_z=0,layer_step=1,
+                          xmin=-1,xmax=1,ymin=-1,ymax=1,pixel=1,tx=0,ty=0,angle=0,
+                          black=0,white=500,logs='/missing',extracted='/missing')
+
+    def test_voxel_centers_and_interpolation(self):
+        image, meta = sample(self.v,self.data,self.s,1)
+        np.testing.assert_array_equal(image,[[227,228],[217,218]])
+        self.assertEqual(meta['ct_scene_z_mm'],0)
+
+    def test_rotation_and_translation(self):
+        self.s.tx=10;self.s.ty=20;self.s.angle=90
+        self.s.xmin=9;self.s.xmax=11;self.s.ymin=19;self.s.ymax=21
+        image,_=sample(self.v,self.data,self.s,1)
+        np.testing.assert_array_equal(image,[[228,218],[227,217]])
+
+    def test_anchor_and_direction(self):
+        self.s.anchor_layer=158;self.s.anchor_z=1.94;self.s.layer_step=.03
+        self.assertAlmostEqual(self.s.z(158),1.94)
+        self.assertAlmostEqual(self.s.z(159),1.97)
+        self.s.direction=-1
+        self.assertAlmostEqual(self.s.z(159),1.91)
+
+    def test_outside_and_invalid(self):
+        self.s.anchor_z=100
+        with self.assertRaisesRegex(ValueError,'fuera del volumen'):sample(self.v,self.data,self.s,1)
+        self.s.white=self.s.black
+        with self.assertRaises(ValueError):self.s.validate()
+
+    def test_export_missing_log_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'export'
+            export_series(self.v,self.data,self.s,p,True,lambda s:None,lambda:False)
+            with (p/'correspondencias.csv').open() as f:
+                rows=list(csv.DictReader(f))
+            self.assertEqual(len(rows),2)
+            self.assertEqual(rows[0]['status'],'MAPPING_NOT_VALIDATED_LOG_MISSING')
+            a=tifffile.imread(str(p/rows[0]['tiff']))
+            np.testing.assert_array_equal(a,[[227,228],[217,218]])
+            self.assertEqual(json.loads((p/'estado.json').read_text())['status'],'COMPLETE')
+            with self.assertRaises(FileExistsError):
+                export_series(self.v,self.data,self.s,p,False,lambda s:None,lambda:False)
+
+    def test_cancellation_records_partial_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'export'
+            with self.assertRaises(Cancelled):
+                export_series(self.v,self.data,self.s,p,False,lambda s:None,lambda:True)
+            self.assertEqual(json.loads((p/'estado.json').read_text())['status'],'CANCELLED')
+
+
+if __name__=='__main__':unittest.main()

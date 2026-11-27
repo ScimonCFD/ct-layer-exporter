@@ -1,0 +1,71 @@
+# CT Layer Exporter
+
+Aplicación de escritorio para visualizar un volumen CT, extraer cortes por capa de fabricación y comparar su geometría con las posiciones demandadas registradas por la máquina LPBF.
+
+## Instalación y ejecución
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python app.py
+```
+
+Necesita una sesión gráfica. El repositorio contiene únicamente código; cada usuario aporta sus CT, logs y calibración. No necesita VGSTUDIO MAX instalado.
+
+## Uso
+
+1. Elegir un `.vgl` y pulsar **Leer objetos del proyecto**. Mantener la carpeta `[vg-data]` junto al proyecto.
+2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el ratón para girarla; ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
+3. Configurar la capa de referencia, su Z en el CT, el espesor de fabricación y el sentido de avance. El plano amarillo indica dónde queda el corte seleccionado en el objeto.
+4. Configurar el recorte X/Y y la transformación entre coordenadas de escena CT y máquina. Las coordenadas de ambos sistemas no son intercambiables.
+5. Elegir la carpeta de logs y pulsar **Vista previa** para ver el CT, los disparos o su superposición.
+6. Pulsar **Exportar capas**. Cada ejecución crea una carpeta nueva con PNG visibles, TIFF de 16 bits, configuración, tabla de correspondencias y estado final. Opcionalmente genera una comparación por capa.
+
+El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el volumen original e interpolación lineal. El umbral 3D no segmenta ni modifica los cortes exportados.
+
+## Correspondencia con las capas
+
+```text
+Z_CT = Z_referencia + sentido × (capa − capa_referencia) × espesor
+XY_máquina = rotación(XY_CT) + traslación
+```
+
+El usuario establece la correspondencia. No se deduce automáticamente la identidad física de la muestra, la altura inicial ni el sentido de fabricación. La coincidencia geométrica de una sección puede ser ambigua, especialmente en piezas simétricas. Las salidas documentan que la correspondencia configurada no está validada independientemente.
+
+Los puntos del log son posiciones demandadas; no prueban por sí solos que se haya consolidado material en esas posiciones. Las comparaciones usan coordenadas numéricas, no capturas de figuras.
+
+## Formatos admitidos
+
+- VGL con un volumen UInt16 en una secuencia de archivos gzip, un corte XY completo por archivo, paso uniforme y transformación de objeto a escena.
+- Logs TSV `Packet data for layer N, laser 4.txt`, con columnas `Demand X`, `Demand Y` y `Demand laser power (mean)`.
+- Los objetos con máscaras de análisis se excluyen: este lector no interpreta sus máscaras y no debe sustituirlos silenciosamente por el volumen completo.
+- No es un lector universal de VGL. No admite STL, todas las codificaciones CT, escenas con rejillas nativas oblicuas ni reproducción del render/anotaciones de VGSTUDIO.
+- El orden de bytes es configurable; puede no estar especificado en el proyecto original.
+
+Los planos fuera del volumen quedan registrados en el CSV sin imagen. Si falta el log, el corte CT puede exportarse y la ausencia se registra. Cancelar conserva los resultados parciales y su estado; no modifica las fuentes.
+
+## Configuración local opcional
+
+**Guardar configuración** produce un JSON que incluye fuentes, rango de capas, referencia Z y transformación XY. Esos archivos contienen rutas locales y no deben subirse al repositorio.
+
+Variables de entorno opcionales:
+
+| Variable | Uso |
+|---|---|
+| `CT_EXPORT_WORKSPACE` | Carpeta de trabajo inicial |
+| `CT_EXPORT_PROJECT` | Proyecto precargado en el campo de ruta |
+| `CT_EXPORT_PRESET` | JSON local que se carga al iniciar |
+| `CT_EXPORT_CACHE` | Directorio de caché de volúmenes; por defecto, directorio temporal del usuario |
+| `CT_EXPORT_NATIVE_CACHE` | Caché NPY existente opcional |
+| `CT_EXPORT_CACHE_MANIFEST` | Metadatos de la caché existente: `project`, `grid`, `spacing`, `files`; se cotejan antes de reutilizarla |
+
+En el JSON se pueden configurar también `reference_figures` (figuras `layer_NNNN_roi_points.png`) y `extracted` (NPZ del análisis previo). Sin esos datos se leen directamente los TSV. Las figuras y las cachés no se incluyen aquí.
+
+## Pruebas
+
+```bash
+python -m unittest discover -s tests -p 'test_*.py'
+```
+
+Comprueban interpolación con un campo analítico, rotación y traslación, referencia Z, sentido de avance, planos fuera del volumen, cancelación, logs ausentes, protección contra sobrescritura y transformación de la superficie 3D. Para una prueba de interfaz sin escritorio puede usarse `QT_QPA_PLATFORM=offscreen`; para el uso normal hace falta una sesión gráfica.

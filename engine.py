@@ -1,0 +1,328 @@
+"""CT scene resampling and comparisons. VGL support: unmasked UInt16 gzip stacks.
+
+Does not execute VGSTUDIO, apply analysis masks, or certify CT/print registration.
+"""
+import csv
+import hashlib
+import json
+import re
+import zlib
+import gzip
+import os
+import tempfile
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, asdict
+from pathlib import Path
+
+import numpy as np
+import tifffile
+from PIL import Image
+from scipy.ndimage import map_coordinates
+
+ROOT = Path(os.environ.get('CT_EXPORT_WORKSPACE', Path.cwd())).resolve()
+CACHE = Path(os.environ.get('CT_EXPORT_CACHE', Path(tempfile.gettempdir()) / ('ct_layer_exporter_%d' % os.getuid())))
+
+
+def val(obj, name, default=''):
+    p = obj.find("./property[@name='%s']" % name)
+    return ' '.join(' '.join(p.itertext()).split()) if p is not None else default
+
+
+@dataclass
+class Volume:
+    project: str
+    name: str
+    grid: list
+    spacing: list
+    matrix: list
+    files: list
+    signature: str
+
+
+@dataclass
+class Settings:
+    first: int = 1
+    last: int = 100
+    anchor_layer: int = 1
+    anchor_z: float = 0
+    layer_step: float = .03
+    direction: int = 1
+    xmin: float = -10
+    xmax: float = 10
+    ymin: float = -10
+    ymax: float = 10
+    pixel: float = .015913
+    tx: float = 0
+    ty: float = 0
+    angle: float = 0
+    black: float = 2700
+    white: float = 8000
+    byte_order: str = 'little'
+    logs: str = str(ROOT / 'raw data')
+    reference_figures: str = ''
+    extracted: str = ''
+
+    def validate(self):
+        numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
+        if not all(np.isfinite(numbers)):
+            raise ValueError('Los parámetros deben ser finitos.')
+        if not 1 <= self.first <= self.last or self.last-self.first > 10000:
+            raise ValueError('Rango de capas inválido (máximo 10001).')
+        if self.xmax <= self.xmin or self.ymax <= self.ymin:
+            raise ValueError('El recorte X/Y debe tener dimensiones positivas.')
+        if self.pixel <= 0 or self.layer_step <= 0 or self.white <= self.black:
+            raise ValueError('Paso y contraste inválidos.')
+        if self.direction not in [-1, 1] or self.byte_order not in ['little', 'big']:
+            raise ValueError('Sentido u orden de bytes inválido.')
+        if (self.xmax-self.xmin)*(self.ymax-self.ymin)/self.pixel**2 > 16000000:
+            raise ValueError('Demasiados píxeles: aumente el paso de imagen.')
+
+    def z(self, layer):
+        return self.anchor_z + self.direction*(layer-self.anchor_layer)*self.layer_step
+
+
+def read_project(path):
+    """Read direct scene volume links, preserving each object's own transform."""
+    path = Path(path).resolve()
+    raw = path.read_bytes()
+    xml = zlib.decompressobj(31).decompress(raw) if raw[:2] == b'\x1f\x8b' else raw
+    root = ET.fromstring(xml)
+    objects = {o.get('id'): o for o in root.iter('object') if o.get('id')}
+    def resolve(node):
+        return objects.get(node.get('id')) if node.tag == 'objectref' else node
+    volumes = []
+    errors = []
+    scene = next((o for o in root.iter('object') if o.get('class') == 'VGLScene'), None)
+    if scene is None:
+        raise ValueError('El proyecto no contiene VGLScene.')
+    prop = scene.find("./property[@name='VolumeRenderObjectList']")
+    if prop is None:
+        raise ValueError('No hay volúmenes en la escena.')
+    for link in prop.findall('objectlink'):
+        linked = [resolve(n) for n in link if n.tag in ['object', 'objectref']]
+        linked = [n for n in linked if n is not None]
+        vol = next((n for n in linked if n.get('class') == 'VGLVolumeRenderObject'), None)
+        transform = next((n for n in linked if n.get('class') == 'VGLTransform'), None)
+        if vol is None:
+            continue
+        name = val(vol, 'Name', 'Volumen')
+        try:
+            mask = vol.find("./property[@name='SampleMask']/objectlink")
+            if mask is not None and any(n.tag in ['object', 'objectref'] for n in mask):
+                raise ValueError('Objeto con máscara: seleccione el volumen completo; no se aplican máscaras VG')
+            gridprop = vol.find("./property[@name='SampleGrid']/objectlink")
+            grid = next(resolve(n) for n in gridprop if n.tag in ['object', 'objectref'])
+            dims = [int(x) for x in val(grid, 'GridSize').split()]
+            spacing = [float(x) for x in val(grid, 'SamplingDistance').split()]
+            if len(dims) != 4 or dims[3] != 1 or min(dims[:3]) <= 0:
+                raise ValueError('Dimensiones no admitidas')
+            if val(grid, 'SampleDataType') != 'UInt16':
+                raise ValueError('Solo se admite UInt16')
+            if len(spacing) != 3 or min(spacing) <= 0:
+                raise ValueError('Resolución inválida')
+            if any(abs(float(x)) > 1e-7 for x in val(grid, 'Origin', '0 0 0').split()):
+                raise ValueError('Origen de rejilla distinto de cero: requiere adaptación')
+            matrix = [float(x) for x in val(transform, 'TransformMatrix').split()] if transform is not None else []
+            if len(matrix) != 16:
+                raise ValueError('Transformación de escena no disponible')
+            records = []
+            for o in grid.iter('object'):
+                if o.get('class') != 'VGLSampleGridImportGZIP':
+                    continue
+                filename = val(o, 'FileName').replace('\\', '/')
+                if '[vg-data]' not in filename:
+                    raise ValueError('Los datos deben estar recogidos en [vg-data] junto al VGL')
+                if val(o, 'HeaderSkip', '0 0 0 0') != '0 0 0 0':
+                    raise ValueError('Cabecera de volumen no admitida')
+                info = o.find("./property[@name='ImportSettingsFileInfo']//object[@class='VGLVolumeImportSettings::FileInfo']")
+                if info is None or [int(x) for x in val(info, 'GridSize').split()] != dims[:2]+[1, 1]:
+                    raise ValueError('Cada gzip debe ser un corte XY completo')
+                m = info.find("./property[@name='TransformMatrixList']/matrix4")
+                if m is None:
+                    raise ValueError('Falta posición de un corte')
+                im = np.array([float(x) for x in m.text.split()]).reshape(4, 4).T
+                if not np.allclose(im[:3, :3], np.diag(spacing), rtol=2e-4, atol=1e-7):
+                    raise ValueError('Rejilla nativa oblicua o no uniforme no admitida')
+                f = path.parent / filename[filename.index('[vg-data]'):]
+                records.append((float(im[2, 3]), str(f)))
+            records.sort()
+            files = [f for _, f in records]
+            if len(files) != dims[2] or len(set(files)) != len(files):
+                raise ValueError('Número de cortes incompatible con el volumen')
+            if len(files) > 1 and not np.allclose(np.diff([z for z, _ in records]), spacing[2], rtol=.001, atol=1e-6):
+                raise ValueError('Cortes ausentes o espaciado irregular')
+            if not all(Path(f).is_file() for f in files):
+                raise ValueError('Faltan archivos gzip junto al proyecto')
+            fingerprints = [(Path(f).stat().st_size, Path(f).stat().st_mtime_ns) for f in files]
+            sig = hashlib.sha256(raw + json.dumps([files, dims, spacing, fingerprints]).encode()).hexdigest()[:20]
+            volumes.append(Volume(str(path), name, dims[:3], spacing, matrix, files, sig))
+        except (ValueError, TypeError, StopIteration, AttributeError) as exc:
+            errors.append('%s: %s' % (name, exc))
+    if not volumes:
+        raise ValueError('No hay volúmenes compatibles.\n' + '\n'.join(errors))
+    return volumes, errors
+
+
+class Cancelled(Exception):
+    pass
+
+
+def load_volume(volume, cache_dir, byte_order, progress=lambda s: None, cancel=lambda: False):
+    nx, ny, nz = volume.grid
+    # Existing tested Print7 cache can be reused only for the exact source layout.
+    known = Path(os.environ.get('CT_EXPORT_CACHE_MANIFEST', '/nonexistent'))
+    reuse = Path(os.environ.get('CT_EXPORT_NATIVE_CACHE', '/nonexistent'))
+    if byte_order == 'little' and known.exists() and reuse.exists():
+        cfg = json.loads(known.read_text())
+        if (Path(cfg['project']).name == Path(volume.project).name and [str((ROOT / f).resolve()) for f in cfg['files']] == volume.files and cfg['grid'] == volume.grid and
+                cfg['spacing'] == volume.spacing and all(Path(f).stat().st_mtime_ns <= reuse.stat().st_mtime_ns for f in volume.files)):
+            a = np.load(str(reuse), mmap_mode='r', allow_pickle=False)
+            if a.shape == (nz, ny, nx) and a.dtype == np.dtype('<u2'):
+                return a
+    cache_dir = Path(cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    path = cache_dir / (volume.signature + '_' + byte_order + '.npy')
+    if path.exists():
+        a = np.load(str(path), mmap_mode='r', allow_pickle=False)
+        expected = np.dtype('<u2' if byte_order == 'little' else '>u2')
+        if a.shape != (nz, ny, nx) or a.dtype != expected:
+            raise ValueError('Caché incompatible: ' + str(path))
+        return a
+    tmp = path.with_suffix('.partial.npy')
+    dtype = '<u2' if byte_order == 'little' else '>u2'
+    arr = np.lib.format.open_memmap(str(tmp), mode='w+', dtype=dtype, shape=(nz, ny, nx))
+    try:
+        for k, source in enumerate(volume.files):
+            if cancel():
+                raise Cancelled()
+            with gzip.open(source, 'rb') as f:
+                data = f.read(nx*ny*2+1)
+            if len(data) != nx*ny*2:
+                raise ValueError('Tamaño descomprimido incorrecto: ' + source)
+            arr[k] = np.frombuffer(data, dtype=dtype).reshape(ny, nx)
+            if k % 25 == 0:
+                progress('Leyendo volumen: %d/%d' % (k+1, nz))
+        arr.flush()
+    finally:
+        del arr
+    tmp.replace(path)
+    return np.load(str(path), mmap_mode='r', allow_pickle=False)
+
+
+def sample(volume, data, settings, layer):
+    settings.validate()
+    s = settings
+    xs = np.arange(s.xmin+s.pixel/2, s.xmax, s.pixel)
+    ys = np.arange(s.ymax-s.pixel/2, s.ymin, -s.pixel)
+    xx, yy = np.meshgrid(xs, ys)
+    a = np.radians(s.angle)
+    rotation = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]])
+    xy = (np.stack([xx, yy], -1)-[s.tx, s.ty]) @ rotation
+    world = np.stack([xy[..., 0].ravel(), xy[..., 1].ravel(), np.full(xx.size, s.z(layer)), np.ones(xx.size)])
+    matrix = np.array(volume.matrix).reshape(4, 4).T
+    native = np.linalg.inv(matrix) @ world
+    extent = np.array(volume.grid)*volume.spacing
+    ijk = (native[:3]+extent[:, None]/2)/np.array(volume.spacing)[:, None]-.5
+    inside = np.all((ijk >= 0) & (ijk <= (np.array(volume.grid)-1)[:, None]), axis=0)
+    if not np.any(inside):
+        raise ValueError('El plano/recorte está completamente fuera del volumen (capa %d).' % layer)
+    im = map_coordinates(data, ijk[::-1], order=1, prefilter=False, mode='constant', cval=0).reshape(xx.shape)
+    meta = {'layer': int(layer), 'ct_scene_z_mm': s.z(layer), 'inside_volume_fraction': float(inside.mean()),
+            'pixel_mm': s.pixel, 'x_first_center_mm': float(xs[0]), 'y_first_center_mm': float(ys[0]),
+            'status': 'USER_CONFIGURED_MAPPING_NOT_INDEPENDENTLY_VALIDATED', 'source_project': volume.project,
+            'volume': volume.name, 'settings': asdict(settings), 'interpolation': 'linear'}
+    return im, meta
+
+
+def visible(image, s):
+    return np.clip((image.astype(np.float32)-s.black)/(s.white-s.black)*255, 0, 255).astype(np.uint8)
+
+
+def shots(layer, settings):
+    """Use cached coordinates only for the original logs and original cached ROI."""
+    s = settings
+    cached = Path(s.extracted) / ('layer_%04d.npz' % layer)
+    if (s.extracted and Path(s.logs).resolve() == (ROOT/'raw data').resolve() and
+            s.xmin >= -42.45 and s.xmax <= -26.45 and s.ymin >= 38.75 and s.ymax <= 46.25 and cached.exists()):
+        with np.load(str(cached), allow_pickle=False) as d:
+            x, y, power = d['x'], d['y'], d['power']
+            mask = (power > 0) & (x >= s.xmin) & (x <= s.xmax) & (y >= s.ymin) & (y <= s.ymax)
+            return x[mask], y[mask], str(cached)
+    source = Path(s.logs) / ('Packet data for layer %d, laser 4.txt' % layer)
+    if not source.is_file():
+        return np.array([]), np.array([]), ''
+    xs, ys = [], []
+    with source.open(newline='') as f:
+        for row in csv.DictReader(f, delimiter='\t'):
+            x, y = float(row['Demand X']), float(row['Demand Y'])
+            if s.xmin <= x <= s.xmax and s.ymin <= y <= s.ymax and float(row['Demand laser power (mean)']) > 0:
+                xs.append(x); ys.append(y)
+    return np.array(xs), np.array(ys), str(source)
+
+
+def comparison(image, meta, x, y, path):
+    from matplotlib.figure import Figure
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    s = Settings(**meta['settings'])
+    fig = Figure(figsize=(13, 3.8), dpi=110)
+    canvas = FigureCanvasAgg(fig)
+    axs = fig.subplots(1, 3)
+    extent = [s.xmin, s.xmin+image.shape[1]*s.pixel, s.ymax-image.shape[0]*s.pixel, s.ymax]
+    for ax in [axs[0], axs[2]]:
+        ax.imshow(visible(image, s), cmap='gray', vmin=0, vmax=255, extent=extent)
+    for ax in axs[1:]:
+        ax.scatter(x, y, s=.5, c='deepskyblue' if ax is axs[2] else 'black', alpha=.65)
+    for ax, title in zip(axs, ['CT', 'Coordenadas demandadas en log', 'Superposición']):
+        ax.set_title(title); ax.set_xlim(s.xmin, s.xmax); ax.set_ylim(s.ymin, s.ymax)
+        ax.set_aspect('equal'); ax.set_xlabel('Máquina X (mm)')
+    axs[0].set_ylabel('Máquina Y (mm)')
+    fig.suptitle('Capa %d — CT Z=%.4f mm — correspondencia configurada, pendiente de validación' % (meta['layer'], meta['ct_scene_z_mm']), fontsize=10)
+    fig.tight_layout()
+    canvas.print_png(str(path))
+    fig.clear()
+
+
+def export_series(volume, data, s, output, with_comparisons, progress, cancel):
+    s.validate()
+    output = Path(output)
+    output.mkdir(parents=True, exist_ok=False)
+    for d in ['PNG', 'TIFF16'] + (['comparaciones'] if with_comparisons else []):
+        (output/d).mkdir()
+    (output/'configuracion.json').write_text(json.dumps({'volume': asdict(volume), 'settings': asdict(s), 'status': 'RUNNING'}, indent=2))
+    completed = 0
+    try:
+        with (output/'correspondencias.csv').open('w', newline='') as f:
+            writer = csv.DictWriter(f, fieldnames=['layer', 'ct_z_mm', 'status', 'png', 'tiff', 'shot_source', 'shot_count', 'comparison', 'inside_fraction'])
+            writer.writeheader()
+            for layer in range(s.first, s.last+1):
+                if cancel():
+                    raise Cancelled()
+                progress('Exportando capa %d (%d/%d)' % (layer, completed+1, s.last-s.first+1))
+                row = dict(layer=layer, ct_z_mm=s.z(layer), status='MAPPING_NOT_VALIDATED', png='', tiff='', shot_source='', shot_count='', comparison='', inside_fraction='')
+                try:
+                    im, meta = sample(volume, data, s, layer)
+                except ValueError as exc:
+                    if 'completamente fuera' not in str(exc):
+                        raise
+                    row['status'] = 'OUTSIDE_CT_VOLUME'
+                    writer.writerow(row); f.flush(); continue
+                name = 'capa_%04d' % layer
+                png, tif = 'PNG/'+name+'.png', 'TIFF16/'+name+'.tif'
+                tifffile.imwrite(str(output/tif), im, photometric='minisblack', compression='deflate', description=json.dumps(meta))
+                Image.fromarray(visible(im, s)).save(str(output/png))
+                row.update(png=png, tiff=tif, inside_fraction=meta['inside_volume_fraction'])
+                if with_comparisons:
+                    x, y, source = shots(layer, s)
+                    row.update(shot_source=source, shot_count=len(x))
+                    if source:
+                        comp = 'comparaciones/'+name+'.png'
+                        comparison(im, meta, x, y, output/comp)
+                        row['comparison'] = comp
+                    else:
+                        row['status'] = 'MAPPING_NOT_VALIDATED_LOG_MISSING'
+                writer.writerow(row); f.flush(); completed += 1
+    except BaseException as exc:
+        (output/'estado.json').write_text(json.dumps({'status': 'CANCELLED' if isinstance(exc, Cancelled) else 'FAILED', 'completed': completed, 'message': str(exc)}, indent=2))
+        raise
+    (output/'estado.json').write_text(json.dumps({'status': 'COMPLETE', 'completed': completed, 'requested': s.last-s.first+1}, indent=2))
+    return output
