@@ -21,6 +21,7 @@ from PIL import Image
 import numpy as np
 from viewer import VolumeViewer, surface_mesh
 from calibration import CalibrationPanel
+from pulses import pulse_figure, export_pulse_figures
 
 DEFAULT_PROJECT = os.environ.get('CT_EXPORT_PROJECT','')
 
@@ -67,6 +68,8 @@ class Window(QWidget):
         self.live_result=None
         self.live_request=0
         self.live_timer=QTimer(self);self.live_timer.setSingleShot(True);self.live_timer.timeout.connect(self.refresh_live_ct)
+        self.pulse_result=None;self.pulse_request=0;self.pulse_cache={}
+        self.pulse_timer=QTimer(self);self.pulse_timer.setSingleShot(True);self.pulse_timer.timeout.connect(self.refresh_pulses)
         self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
         self.fields = {}
         main = QVBoxLayout(self)
@@ -119,6 +122,12 @@ class Window(QWidget):
         self.number(form,'white','Blanco (intensidad)',8000,0,minimum=1)
         self.logs=QLineEdit(str(ROOT/'raw data')); b=QPushButton('Elegir…');b.clicked.connect(self.browse_logs)
         row=QHBoxLayout();row.addWidget(self.logs);row.addWidget(b);form.addRow('Carpeta logs',row)
+        self.pulse_roi_fields=[]
+        roi_note=QLabel('Zona de la muestra en los logs (coordenadas de máquina). Valor inicial del código existente; independiente de los límites X/Y del CT.');roi_note.setWordWrap(True);form.addRow(roi_note)
+        for label,value in zip(['Logs X mín (mm)','Logs X máx (mm)','Logs Y mín (mm)','Logs Y máx (mm)'],[-42.2,-26.7,39,46]):
+            field=QDoubleSpinBox();field.setDecimals(4);field.setRange(-100000,100000);field.setValue(value);field.setKeyboardTracking(False)
+            self.pulse_roi_fields.append(field);form.addRow(label,field)
+        self.pulse_export_btn=QPushButton('Generar figuras de todas las capas');self.pulse_export_btn.clicked.connect(self.export_pulses);form.addRow(self.pulse_export_btn)
         self.comparisons=QCheckBox('Guardar CT + puntos + superposición para cada capa');self.comparisons.setChecked(True);form.addRow(self.comparisons)
         figbtn=QPushButton('Abrir figura existente de la capa');figbtn.clicked.connect(self.open_reference);form.addRow(figbtn)
         layout.addWidget(contrast)
@@ -156,9 +165,16 @@ class Window(QWidget):
         ct_layout.addLayout(refrow)
         self.pending_info=QLabel('Identifique dos cortes para calibrar la numeración.');self.pending_info.setWordWrap(True);ct_layout.addWidget(self.pending_info)
         self.apply_live=QPushButton('Aplicar numeración de capas');self.apply_live.clicked.connect(self.apply_live_references);ct_layout.addWidget(self.apply_live)
-        self.two_panels.addWidget(ct_panel);self.two_panels.setSizes([500,500]);vp.addWidget(self.two_panels,1)
+        self.two_panels.addWidget(ct_panel)
+        pulse_panel=QWidget();pl=QVBoxLayout(pulse_panel)
+        pr=QHBoxLayout();pr.addWidget(QLabel('Capa del log:'));self.pulse_layer=QSpinBox();self.pulse_layer.setRange(1,self.total_layers.value());pr.addWidget(self.pulse_layer);pl.addLayout(pr)
+        self.pulse_title=QLabel('Pulsos reconstruidos desde los logs en la zona de la muestra.');self.pulse_title.setWordWrap(True);pl.addWidget(self.pulse_title)
+        self.pulse_image=QLabel('Seleccione una capa y pulse «Mostrar pulsos».');self.pulse_image.setAlignment(Qt.AlignCenter);self.pulse_image.setMinimumSize(220,240);self.pulse_image.setStyleSheet('background:white;color:#222;');pl.addWidget(self.pulse_image,1)
+        self.show_pulses_btn=QPushButton('Mostrar pulsos');self.show_pulses_btn.clicked.connect(self.request_pulses);pl.addWidget(self.show_pulses_btn)
+        hint=QLabel('Cambiar esta capa conserva la Z del CT. Compare las formas antes de guardar una referencia. Las coordenadas CT y máquina pueden tener orientaciones distintas.');hint.setWordWrap(True);pl.addWidget(hint)
+        self.two_panels.addWidget(pulse_panel);self.two_panels.setSizes([400,400,400]);vp.addWidget(self.two_panels,1)
         vp.addWidget(QLabel('Arrastre desde cualquier parte para girar · rueda: zoom · plano amarillo: corte seleccionado.'))
-        self.tabs.addTab(viewer_page,'Objeto 3D y corte CT')
+        self.tabs.addTab(viewer_page,'Objeto 3D · corte CT · pulsos')
         slices=QWidget();sl=QVBoxLayout(slices)
         self.preview_kind=QComboBox();self.preview_kind.addItems(['CT, puntos y superposición','Solo CT']);self.preview_kind.currentIndexChanged.connect(self.render_preview);sl.addWidget(self.preview_kind)
         self.image=QLabel('Cargue un objeto y pulse «Vista previa».');self.image.setAlignment(Qt.AlignCenter);self.image.setMinimumSize(400,300);self.image.setStyleSheet('background:#20242a;color:#dbe2ec;');sl.addWidget(self.image,1)
@@ -173,6 +189,11 @@ class Window(QWidget):
         self.preview_layer.valueChanged.connect(self.layer_changed)
         self.slice_z.valueChanged.connect(self.z_changed)
         self.z_slider.valueChanged.connect(self.slider_z_changed)
+        self.pulse_layer.valueChanged.connect(self.assign_layer.setValue)
+        self.assign_layer.valueChanged.connect(self.pulse_layer.setValue)
+        self.pulse_layer.valueChanged.connect(self.request_pulses)
+        self.logs.textChanged.connect(self.request_pulses)
+        for field in self.pulse_roi_fields:field.valueChanged.connect(self.request_pulses)
         for key in ['black','white']:self.fields[key].valueChanged.connect(self.update_cut_plane)
         for key in ['layer_step']:
             self.fields[key].valueChanged.connect(self.update_cut_plane)
@@ -190,6 +211,7 @@ class Window(QWidget):
 
     def get_settings(self):
         s=Settings(**{k:w.value() for k,w in self.fields.items()})
+        s.pulse_roi=[field.value() for field in self.pulse_roi_fields]
         s.direction=self.direction.currentData();s.byte_order=self.byte_order.currentData();s.logs=self.logs.text()
         for key,value in self.hidden_settings.items():setattr(s,key,value)
         s.first=1;s.last=self.total_layers.value();s.origin_mode='ct_boundary'
@@ -205,6 +227,7 @@ class Window(QWidget):
     def heights_changed(self):
         self.preview_layer.setMaximum(self.total_layers.value())
         self.assign_layer.setMaximum(self.total_layers.value())
+        self.pulse_layer.setMaximum(self.total_layers.value())
         self.direction.setEnabled(self.step_mode.currentData()!='calibrated')
         self.update_coverage();self.update_cut_plane()
 
@@ -295,7 +318,7 @@ class Window(QWidget):
 
     def run_job(self,fn,done,with_counts=False):
         if self.worker is not None:return
-        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn]:w.setEnabled(False)
+        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn,self.pulse_export_btn]:w.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.worker=Worker(fn,with_counts)
         self.worker.progress.connect(self.status.setText)
@@ -306,7 +329,7 @@ class Window(QWidget):
         self.worker.start()
 
     def finished(self):
-        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn]:w.setEnabled(True)
+        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn,self.pulse_export_btn]:w.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         if self.export_running:
             if self.export_progress.maximum()==0:
@@ -439,6 +462,59 @@ class Window(QWidget):
         if self.live_result:
             pix=QPixmap(self.live_result['path']);self.live_image.setPixmap(pix.scaled(self.live_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
 
+    def get_pulse_settings(self):
+        xmin,xmax,ymin,ymax=[field.value() for field in self.pulse_roi_fields]
+        extracted=self.hidden_settings.get('extracted','') or str(ROOT/'raw data/PhilipsNNApproach/rve_pipeline/data/layers')
+        s=Settings(first=1,last=self.total_layers.value(),total_layers=self.total_layers.value(),
+                   logs=self.logs.text(),extracted=extracted,xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax)
+        s.validate();return s
+
+    def request_pulses(self):
+        self.pulse_request+=1;self.pulse_result=None
+        self.pulse_image.clear();self.pulse_image.setText('Actualizando figura de pulsos…')
+        self.pulse_title.setText('Log solicitado: capa %d'%self.pulse_layer.value())
+        self.pulse_timer.start(180)
+
+    def refresh_pulses(self):
+        if self.worker is not None:self.pulse_timer.start(200);return
+        try:s=self.get_pulse_settings()
+        except ValueError as exc:self.pulse_image.setText(str(exc));return
+        layer=self.pulse_layer.value();request=self.pulse_request
+        key=self.pulse_cache_key(s,layer)
+        def done(result):
+            self.pulse_cache[key]=result
+            if request!=self.pulse_request:return
+            self.pulse_result=result;self.render_pulses()
+            self.pulse_title.setText('Capa %d · %d puntos con láser encendido\n%s'%(layer,result['count'],{'ok':'Zona de la muestra en coordenadas de máquina.','empty_roi':'Sin pulsos en esta zona.','missing_log':'No se encontró el log de esta capa.'}[result['status']]))
+        if key in self.pulse_cache:done(self.pulse_cache[key]);return
+        output=Path(self.temp.name)/('pulsos_%d'%request)
+        self.run_job(lambda progress,cancel:pulse_figure(layer,s,output,cancel),done)
+
+    def pulse_cache_key(self,s,layer):
+        sources=[Path(s.logs)/('Packet data for layer %d, laser 4.txt'%layer),Path(s.extracted)/('layer_%04d.npz'%layer)]
+        stamps=tuple((str(p.resolve()),p.stat().st_mtime_ns,p.stat().st_size) if p.is_file() else (str(p.resolve()),None,None) for p in sources)
+        return (layer,s.xmin,s.xmax,s.ymin,s.ymax,stamps)
+
+    def render_pulses(self):
+        if self.pulse_result:
+            pix=QPixmap(self.pulse_result['path']);self.pulse_image.setPixmap(pix.scaled(self.pulse_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
+
+    def export_pulses(self):
+        if self.worker is not None:return
+        try:s=self.get_pulse_settings()
+        except ValueError as exc:self.error(str(exc));return
+        output=Path(self.output.text()).expanduser().resolve()/('pulsos_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
+        self.export_running=True;self.export_progress.setRange(0,0);self.export_progress.setFormat('Preparando figuras de pulsos…')
+        keys={layer:self.pulse_cache_key(s,layer) for layer in range(s.first,s.last+1)}
+        def done(result):
+            for layer,key in keys.items():
+                if key==self.pulse_cache_key(s,layer):
+                    self.pulse_cache[key]=json.loads((output/('layer_%04d_roi_points.json'%layer)).read_text())
+            self.last_output=result;self.open_btn.setEnabled(True)
+            self.export_progress.setFormat('%p% · %v/%m figuras · terminado')
+            self.status.setText('Figuras de pulsos guardadas en '+result)
+        self.run_job(lambda progress,cancel,counts:export_pulse_figures(s,output,progress,cancel,counts),done,with_counts=True)
+
     def build_3d(self):
         if self.worker is not None:return
         try:v=self.current_volume();s=self.get_settings();threshold=self.mesh_threshold.value()
@@ -452,6 +528,7 @@ class Window(QWidget):
             vertices,faces,stride=result
             self.viewer.set_mesh(vertices,faces,v.name,stride);self.update_cut_plane();self.tabs.setCurrentIndex(0)
             self.status.setText('Objeto 3D cargado · arrastre para girar · el plano amarillo indica la capa seleccionada.')
+            self.request_pulses()
         self.run_job(work,done)
 
     def preview(self):
@@ -480,6 +557,7 @@ class Window(QWidget):
         super().resizeEvent(event)
         if hasattr(self,'preview_kind'):self.render_preview()
         if hasattr(self,'live_image'):self.render_live_ct()
+        if hasattr(self,'pulse_image'):self.render_pulses()
 
     def export(self):
         if self.worker is not None:return
@@ -528,6 +606,7 @@ class Window(QWidget):
         try:
             cfg=json.loads(Path(p).read_text());s=Settings(**cfg['settings']);s.validate();self.current_preset=s
             self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures','tx','ty','angle']}
+            for field,value in zip(self.pulse_roi_fields,s.pulse_roi):field.setValue(value)
             for key,w in self.fields.items():w.setValue(s.expected_layer_step if key=='layer_step' and 'expected_layer_step' in cfg['settings'] else getattr(s,key))
             self.total_layers.setValue(s.total_layers)
             self.references=list(s.reference_pairs);self.reference_volume=None
@@ -546,6 +625,7 @@ class Window(QWidget):
 
     def closeEvent(self,event):
         self.live_timer.stop()
+        self.pulse_timer.stop()
         if self.worker:
             self.cancel();event.ignore();self.status.setText('Cancelando. Cierre la ventana cuando termine la operación actual.')
         else:self.temp.cleanup();event.accept()

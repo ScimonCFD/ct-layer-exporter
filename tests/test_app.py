@@ -139,6 +139,26 @@ class LayerRangeGuiTests(unittest.TestCase):
             self.assertAlmostEqual(settings.z(layer),1.234567)
             self.assertAlmostEqual(w.manual_z,1.234567)
 
+    def test_pulse_layer_is_independent_of_ct_z_and_uses_machine_roi(self):
+        import time
+        from PySide6.QtTest import QTest
+        w=self.window;w.slice_z.setValue(1.2)
+        with tempfile.TemporaryDirectory() as tmp:
+            log=Path(tmp)/'Packet data for layer 158, laser 4.txt'
+            log.write_text('Demand X\tDemand Y\tDemand laser power (mean)\n-40\t42\t100\n0\t0\t100\n')
+            w.logs.setText(tmp);w.pulse_layer.setValue(158)
+            with patch.object(w,'error') as errors:
+                for _ in range(1000):
+                    QTest.qWait(10);time.sleep(.005)
+                    if w.pulse_result is not None and w.worker is None:break
+                errors.assert_not_called()
+            self.assertEqual(w.pulse_result['count'],1)
+            self.assertEqual(w.assign_layer.value(),158)
+            self.assertAlmostEqual(w.manual_z,1.2)
+            self.assertEqual(w.preview_layer.value(),1)
+            self.assertEqual(w.two_panels.count(),3)
+            self.assertFalse(w.pulse_image.pixmap().isNull())
+
     def test_switching_object_clears_reference_calibration(self):
         w=self.window
         w.set_references([{'layer':158,'z_mm':-1},{'layer':766,'z_mm':2}])

@@ -26,7 +26,7 @@ El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el 
 
 ## Calibrar la numeración con cortes reconocibles
 
-La pestaña **Objeto 3D y corte CT** muestra dos paneles simultáneos: el objeto con su plano amarillo a la izquierda y la imagen extraída directamente del volumen CT en esa misma Z a la derecha. La barra **Z del plano CT (mm)** y su control numérico mueven ambos juntos. Cambiar **Capa a comparar** también actualiza ambos paneles según la numeración actual.
+La pestaña **Objeto 3D · corte CT · pulsos** muestra tres paneles simultáneos: el objeto con su plano amarillo, la imagen extraída directamente del CT en esa misma Z y los puntos reconstruidos del log de una capa elegida. La barra Z y el campo **Escribir Z del plano (mm)** mueven el plano y el corte juntos. **Ir a Z**, **Z mín** y **Z máx** permiten elegir una posición directamente. Cambiar **Capa a comparar** también actualiza el plano y el CT según la numeración actual.
 
 1. Recorrer Z hasta reconocer un corte, por ejemplo la marca «7» de la capa 766.
 2. Indicar **Este corte corresponde a la capa** y pulsar **Guardar referencia 1**.
@@ -41,6 +41,23 @@ El ajuste es lineal: `Z = Z_A + (capa − capa_A) × (Z_B − Z_A)/(capa_B − c
 Al aplicarlo, **Paso para exportar** cambia a **Usar dos cortes identificados**. La altura total/N queda como información, no reemplaza la calibración. El espesor esperado no se modifica. **Guardar configuración** conserva ambas referencias; cambiar de objeto las desactiva. **Quitar calibración de capas** vuelve a la distribución geométrica por la extensión CT.
 
 Durante la exportación, la barra muestra porcentaje y capas procesadas sobre el total, por ejemplo `42% · 322/766 capas procesadas`. Avanza cuando termina cada capa, después de guardar sus imágenes y su comparación si corresponde. Las capas fuera del CT también cuentan como procesadas porque quedan registradas en el CSV sin imagen. Mientras se prepara el volumen se muestra un indicador de actividad; al cancelar se conserva el progreso parcial.
+
+## Figuras de pulsos por capa y tercer panel
+
+El tercer panel tiene un selector **Capa del log** independiente de la Z del CT. Al cambiarlo, se genera su figura automáticamente; **Mostrar pulsos** permite actualizarla. El número también aparece en **Este corte corresponde a la capa**, pero cambiarlo no guarda una referencia ni modifica la numeración. Explore la Z y compare formas antes de pulsar **Guardar referencia**. Las figuras permanecen en coordenadas de máquina; no se aplica una alineación automática con el CT.
+
+En **Visualización y logs**, seleccione la carpeta de logs y revise la zona de la muestra. Los límites iniciales vienen de `GCodeProcessorV2/intertrack_delta_t.py`: X `[-42.2, -26.7]`, Y `[39, 46]` mm. Estos cuatro límites son el filtro de los logs; los límites del volumen CT siguen siendo automáticos. La zona se conserva al guardar la configuración. Para otra muestra se debe seleccionar su zona, ya que su posición en la plataforma no puede deducirse solo del CT.
+
+**Generar figuras de todas las capas** genera las capas 1 a N sin necesitar cargar un CT. Usa la carpeta de salida indicada abajo y crea un subdirectorio `pulsos_<fecha>` con:
+
+- `layer_XXXX_roi_points.png`: una figura con límites y escala constantes para todas las capas.
+- Un JSON por figura con capa, zona, número de puntos y archivo fuente.
+- `layers.csv`: índice con estados `ok`, `empty_roi` o `missing_log`.
+- `settings.json`: parámetros utilizados.
+
+La barra muestra el progreso y **Cancelar** conserva las figuras completas y el índice parcial. **Abrir última exportación** abre el resultado. Para los datos originales se pueden reutilizar las coordenadas NPZ extraídas existentes si cubren toda la zona solicitada; en los demás casos se leen los logs TSV. La lectura de un log grande puede tardar.
+
+Aquí «pulsos» designa las muestras de `Demand X/Y` con `Demand laser power (mean) > 0`, filtradas por la zona. No se unen puntos de capas distintas ni se infiere la geometría real fundida o el número de eventos físicos de pulso a partir de estas posiciones.
 
 ## Correspondencia con las capas
 

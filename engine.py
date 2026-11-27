@@ -67,6 +67,7 @@ class Settings:
     step_mode: str = 'expected'
     xy_extent_mode: str = 'configured'
     reference_pairs: list = field(default_factory=list)
+    pulse_roi: list = field(default_factory=lambda: [-42.2,-26.7,39.0,46.0])
 
     def validate(self):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
@@ -317,7 +318,7 @@ def visible(image, s):
     return np.clip((image.astype(np.float32)-s.black)/(s.white-s.black)*255, 0, 255).astype(np.uint8)
 
 
-def shots(layer, settings):
+def shots(layer, settings, cancel=lambda:False):
     """Use cached coordinates only for the original logs and original cached ROI."""
     s = settings
     cached = Path(s.extracted) / ('layer_%04d.npz' % layer)
@@ -332,7 +333,8 @@ def shots(layer, settings):
         return np.array([]), np.array([]), ''
     xs, ys = [], []
     with source.open(newline='') as f:
-        for row in csv.DictReader(f, delimiter='\t'):
+        for index,row in enumerate(csv.DictReader(f, delimiter='\t')):
+            if index%10000==0 and cancel():raise Cancelled()
             x, y = float(row['Demand X']), float(row['Demand Y'])
             if s.xmin <= x <= s.xmax and s.ymin <= y <= s.ymax and float(row['Demand laser power (mean)']) > 0:
                 xs.append(x); ys.append(y)
