@@ -1,0 +1,53 @@
+import os
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import numpy as np
+from engine import Volume, Settings
+
+
+class LayerRangeGuiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+        from PySide6.QtWidgets import QApplication
+        cls.app=QApplication.instance() or QApplication([])
+
+    def setUp(self):
+        from app import Window
+        with patch.dict(os.environ,{'CT_EXPORT_PRESET':''}):self.window=Window()
+        self.path=str(Path('/tmp/synthetic.vgl').resolve())
+        self.window.volumes=[Volume(self.path,'Volume',[5]*3,[1]*3,np.eye(4).ravel().tolist(),[],'test')]
+        self.window.project.setText(self.path);self.window.loaded_path=self.path
+        self.window.objects.addItem('Volume')
+
+    def tearDown(self):self.window.close()
+
+    def test_exports_one_to_total_without_reference_fields(self):
+        w=self.window
+        self.assertFalse({'first','last','anchor_layer','anchor_z'}&set(w.fields))
+        self.assertFalse(hasattr(w,'origin_mode'))
+        w.total_layers.setValue(20)
+        s=w.get_settings()
+        self.assertEqual((s.first,s.last,s.anchor_layer),(1,20,1))
+        self.assertAlmostEqual(s.z(1),-2)
+        self.assertAlmostEqual(s.z(20),2)
+        w.preview_layer.setValue(20);w.total_layers.setValue(10)
+        self.assertEqual(w.preview_layer.value(),10)
+        self.assertEqual(w.get_settings().last,10)
+
+    def test_old_reference_config_is_migrated_to_ct_origin(self):
+        s=Settings(first=158,last=160,anchor_layer=158,anchor_z=1.94,total_layers=766)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'old.json'
+            p.write_text(json.dumps({'project':self.path,'settings':s.__dict__}))
+            with patch.object(self.window,'inspect'):
+                self.window.apply_configuration(p)
+            current=self.window.get_settings()
+            self.assertEqual((current.first,current.last,current.anchor_layer),(1,766,1))
+            self.assertEqual(current.anchor_z,-2)
+
+
+if __name__=='__main__':unittest.main()

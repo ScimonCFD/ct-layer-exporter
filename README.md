@@ -17,7 +17,7 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 
 1. Elegir un `.vgl` y pulsar **Leer objetos del proyecto**. Mantener la carpeta `[vg-data]` junto al proyecto.
 2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el botón izquierdo desde cualquier parte del área del visor para girarla, incluidos sus márgenes. La rueda hacia arriba acerca y hacia abajo aleja, sin activar herramientas de la barra. Ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
-3. Elegir el origen de las capas. Por defecto **Inicio del CT → capa 1** evita introducir una referencia manual. Configurar el espesor y el sentido de avance. Alternativamente, elegir **Capa de referencia manual**. El plano amarillo indica dónde queda el corte seleccionado.
+3. Indicar el **número total de capas N**. La herramienta exporta siempre de la **1 a la N** y coloca la capa 1 en el extremo inicial del CT según el sentido elegido. No se solicitan primera capa, última capa ni capa de referencia. Configurar el sentido y el paso de exportación. El plano amarillo indica dónde queda el corte seleccionado.
 4. Configurar el recorte X/Y y la transformación entre coordenadas de escena CT y máquina. Las coordenadas de ambos sistemas no son intercambiables.
 5. Elegir la carpeta de logs y pulsar **Vista previa** para ver el CT, los disparos o su superposición.
 6. Pulsar **Exportar capas**. Cada ejecución crea una carpeta nueva con PNG visibles, TIFF de 16 bits, configuración, tabla de correspondencias y estado final. Opcionalmente genera una comparación por capa.
@@ -27,13 +27,13 @@ El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el 
 ## Correspondencia con las capas
 
 ```text
-Z_CT = Z_referencia + sentido × (capa − capa_referencia) × espesor
+Z_CT = Z_inicio_CT + sentido × (capa − 1) × paso_elegido
 XY_máquina = rotación(XY_CT) + traslación
 ```
 
-En el modo automático, la capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. Exportar un subconjunto no mueve ese origen.
+La capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. La vista previa permite inspeccionar cualquier capa entre 1 y N.
 
-El panel muestra la **extensión Z del CT**, el **número total de capas**, la **altura por capa calculada** y la **altura esperada** introducida por el usuario. Para N capas con sus centros en ambos extremos, el paso calculado es `extensión Z / (N − 1)`. El total de capas es independiente del rango parcial que se exporta.
+El panel muestra la **extensión Z del CT**, el **número total de capas**, la **altura por capa calculada** y la **altura esperada** introducida por el usuario. Para N capas con sus centros en ambos extremos, el paso calculado es `extensión Z / (N − 1)`.
 
 El selector **Paso para exportar** elige explícitamente entre el paso calculado y el esperado. Por defecto, una sesión nueva usa el calculado para repartir todas las capas sobre el volumen. Las configuraciones antiguas conservan su paso esperado. El campo **Paso efectivo de exportación** indica cuál se utilizará. Un aviso muestra diferencias absolutas y porcentuales cuando el paso calculado y el esperado no coinciden (tolerancia numérica de 0,001 µm). El valor esperado no se sobrescribe. Ambos valores, el modo elegido y la extensión se guardan en los metadatos.
 
@@ -55,7 +55,7 @@ Los planos fuera del volumen quedan registrados en el CSV sin imagen. Si falta e
 
 ## Configuración local opcional
 
-**Guardar configuración** produce un JSON que incluye fuentes, rango de capas, referencia Z y transformación XY. Esos archivos contienen rutas locales y no deben subirse al repositorio.
+**Guardar configuración** produce un JSON que incluye fuentes, total de capas, origen CT, paso elegido y transformación XY. Las configuraciones antiguas pueden cargarse, pero sus campos de primera/última capa y referencia manual se sustituyen por el rango 1 a N y el origen CT. Esos archivos contienen rutas locales y no deben subirse al repositorio.
 
 Variables de entorno opcionales:
 

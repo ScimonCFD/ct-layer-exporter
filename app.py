@@ -75,14 +75,10 @@ class Window(QWidget):
         self.info = QLabel('Seleccione un proyecto VGL con sus datos [vg-data].'); self.info.setWordWrap(True); form.addRow(self.info)
         layout.addWidget(source)
         layers = QGroupBox('2 · Capas y altura'); form = QFormLayout(layers)
-        self.origin_mode=QComboBox();self.origin_mode.addItem('Inicio del CT → capa 1 (sin referencia)','ct_boundary');self.origin_mode.addItem('Capa de referencia manual','reference');form.addRow('Origen de capas',self.origin_mode)
+        range_note=QLabel('La exportación incluye las capas 1 a N. La capa 1 se sitúa en el extremo inicial del CT.');range_note.setWordWrap(True);form.addRow(range_note)
         self.extent_field=QLineEdit();self.extent_field.setReadOnly(True);form.addRow('Extensión Z del CT (mm)',self.extent_field)
         self.total_layers=QSpinBox();self.total_layers.setRange(2,100000);self.total_layers.setValue(766);form.addRow('Número total de capas',self.total_layers)
         self.calculated_field=QLineEdit();self.calculated_field.setReadOnly(True);form.addRow('Altura por capa calculada',self.calculated_field)
-        for key, title, default in [('first','Primera capa',1),('last','Última capa',766),('anchor_layer','Capa de referencia',1)]:
-            w = QSpinBox(); w.setRange(1,100000); w.setValue(default); self.fields[key]=w; form.addRow(title,w)
-        self.number(form,'anchor_z','Z CT de referencia (mm)',0,6)
-        self.fields['anchor_layer'].setEnabled(False);self.fields['anchor_z'].setEnabled(False)
         self.coverage=QLabel('Cargue un volumen para calcular la cobertura.');self.coverage.setWordWrap(True);form.addRow(self.coverage)
         self.number(form,'layer_step','Altura esperada de capa (mm)',.03,6,minimum=.000001)
         self.step_mode=QComboBox();self.step_mode.addItem('Usar calculada: extensión / (N − 1)','domain');self.step_mode.addItem('Usar altura esperada del usuario','expected');form.addRow('Paso para exportar',self.step_mode)
@@ -113,7 +109,7 @@ class Window(QWidget):
         row=QHBoxLayout();row.addWidget(self.save_cfg);row.addWidget(self.load_cfg);layout.addLayout(row)
         layout.addStretch()
         right=QWidget();rl=QVBoxLayout(right);split.addWidget(right);split.setSizes([510,890])
-        row=QHBoxLayout();self.preview_layer=QSpinBox();self.preview_layer.setRange(1,100000);self.preview_layer.setValue(1);row.addWidget(QLabel('Capa a comparar'));row.addWidget(self.preview_layer)
+        row=QHBoxLayout();self.preview_layer=QSpinBox();self.preview_layer.setRange(1,self.total_layers.value());self.preview_layer.setValue(1);row.addWidget(QLabel('Capa a comparar'));row.addWidget(self.preview_layer)
         self.preview_btn=QPushButton('Vista previa');self.preview_btn.clicked.connect(self.preview);row.addWidget(self.preview_btn);rl.addLayout(row)
         self.tabs=QTabWidget();rl.addWidget(self.tabs,1)
         viewer_page=QWidget();vp=QVBoxLayout(viewer_page)
@@ -133,15 +129,13 @@ class Window(QWidget):
         self.status=QLabel('Preparado.');self.status.setWordWrap(True);main.addWidget(self.status)
         self.last_output=None
         self.preview_layer.valueChanged.connect(self.update_cut_plane)
-        for key in ['anchor_layer','anchor_z','layer_step','xmin','xmax','ymin','ymax','tx','ty','angle']:
+        for key in ['layer_step','xmin','xmax','ymin','ymax','tx','ty','angle']:
             self.fields[key].valueChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_coverage)
-        self.origin_mode.currentIndexChanged.connect(self.origin_changed)
         self.total_layers.valueChanged.connect(self.heights_changed)
         self.step_mode.currentIndexChanged.connect(self.heights_changed)
         self.fields['layer_step'].valueChanged.connect(self.heights_changed)
-        for key in ['first','last','layer_step']:self.fields[key].valueChanged.connect(self.update_coverage)
         preset_path=os.environ.get('CT_EXPORT_PRESET','')
         if preset_path:
             QTimer.singleShot(0,lambda:self.apply_configuration(preset_path))
@@ -153,19 +147,14 @@ class Window(QWidget):
         s=Settings(**{k:w.value() for k,w in self.fields.items()})
         s.direction=self.direction.currentData();s.byte_order=self.byte_order.currentData();s.logs=self.logs.text()
         for key,value in self.hidden_settings.items():setattr(s,key,value)
-        s.origin_mode=self.origin_mode.currentData()
+        s.first=1;s.last=self.total_layers.value();s.origin_mode='ct_boundary'
         s.total_layers=self.total_layers.value();s.expected_layer_step=s.layer_step;s.step_mode=self.step_mode.currentData()
         if s.step_mode=='domain':s=with_domain_step(self.current_volume(),s)
-        if s.origin_mode=='ct_boundary':s=with_ct_origin(self.current_volume(),s)
+        s=with_ct_origin(self.current_volume(),s)
         s.validate();return s
 
-    def origin_changed(self):
-        manual=self.origin_mode.currentData()=='reference'
-        for key in ['anchor_layer','anchor_z']:self.fields[key].setEnabled(manual)
-        self.banner.setText('Referencia manual: compruebe la correspondencia con los logs.' if manual else 'Origen automático: capa 1 en el inicio del volumen CT. El paso de exportación elegido se muestra debajo; el inicio físico de la impresión no está confirmado.')
-        self.update_coverage();self.update_cut_plane()
-
     def heights_changed(self):
+        self.preview_layer.setMaximum(self.total_layers.value())
         self.update_coverage();self.update_cut_plane()
 
     def update_coverage(self):
@@ -351,11 +340,11 @@ class Window(QWidget):
             self.total_layers.setValue(s.total_layers)
             self.step_mode.setCurrentIndex(0 if s.step_mode=='domain' else 1)
             self.direction.setCurrentIndex(0 if s.direction==1 else 1)
-            self.origin_mode.setCurrentIndex(0 if s.origin_mode=='ct_boundary' else 1)
             self.byte_order.setCurrentIndex(0 if s.byte_order=='little' else 1)
             self.logs.setText(s.logs);self.project.setText(cfg['project']);self.restoring_config=True;self.desired_volume=cfg.get('volume_name','');self.inspect()
-            self.preview_layer.setValue(s.anchor_layer)
-            self.origin_changed()
+            self.preview_layer.setValue(1)
+            self.heights_changed()
+            self.banner.setText('Capas 1 a %d · origen en el extremo inicial del CT según el sentido elegido. Compruebe sentido, cobertura y alineación.'%self.total_layers.value())
         except Exception as e:self.error(str(e))
 
     def closeEvent(self,event):
