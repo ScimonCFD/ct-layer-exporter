@@ -62,6 +62,9 @@ class Settings:
     reference_figures: str = ''
     extracted: str = ''
     origin_mode: str = 'reference'
+    total_layers: int = 766
+    expected_layer_step: float = .03
+    step_mode: str = 'expected'
 
     def validate(self):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
@@ -75,6 +78,8 @@ class Settings:
             raise ValueError('Paso y contraste inválidos.')
         if self.direction not in [-1, 1] or self.byte_order not in ['little', 'big']:
             raise ValueError('Sentido u orden de bytes inválido.')
+        if self.total_layers < 2 or self.expected_layer_step <= 0 or self.step_mode not in ['expected','domain']:
+            raise ValueError('Número total de capas o espesor esperado inválido.')
         if (self.xmax-self.xmin)*(self.ymax-self.ymin)/self.pixel**2 > 16000000:
             raise ValueError('Demasiados píxeles: aumente el paso de imagen.')
 
@@ -95,6 +100,27 @@ def with_ct_origin(volume,settings):
     lo,hi=scene_z_range(volume)
     # Always attach CT origin to log layer 1, even when exporting a subset.
     return replace(settings,anchor_layer=1,anchor_z=lo if settings.direction==1 else hi,origin_mode='ct_boundary')
+
+
+def height_summary(volume,settings):
+    """Endpoint convention: N planes span N-1 intervals."""
+    if settings.total_layers < 2:
+        raise ValueError('Se necesitan al menos dos capas para distribuir los extremos.')
+    lo,hi=scene_z_range(volume)
+    calculated=(hi-lo)/(settings.total_layers-1)
+    expected=settings.expected_layer_step
+    return {'ct_z_min_mm':lo,'ct_z_max_mm':hi,'ct_extent_z_mm':hi-lo,
+            'total_layers':settings.total_layers,'intervals':settings.total_layers-1,
+            'calculated_step_mm':calculated,'expected_step_mm':expected,
+            'difference_mm':calculated-expected,
+            'difference_percent':100*(calculated-expected)/expected,
+            'mismatch':abs(calculated-expected)>max(1e-6,expected*1e-6),
+            'convention':'N plane centers span N-1 intervals; volume bounds, not segmented material'}
+
+
+def with_domain_step(volume,settings):
+    summary=height_summary(volume,settings)
+    return replace(settings,layer_step=summary['calculated_step_mm'],step_mode='domain')
 
 
 def read_project(path):
@@ -246,7 +272,8 @@ def sample(volume, data, settings, layer):
     meta = {'layer': int(layer), 'ct_scene_z_mm': s.z(layer), 'inside_volume_fraction': float(inside.mean()),
             'pixel_mm': s.pixel, 'x_first_center_mm': float(xs[0]), 'y_first_center_mm': float(ys[0]),
             'status': 'USER_CONFIGURED_MAPPING_NOT_INDEPENDENTLY_VALIDATED', 'source_project': volume.project,
-            'volume': volume.name, 'settings': asdict(settings), 'interpolation': 'linear'}
+            'volume': volume.name, 'settings': asdict(settings), 'interpolation': 'linear',
+            'height_summary':height_summary(volume,settings)}
     return im, meta
 
 
@@ -304,7 +331,7 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel):
     output.mkdir(parents=True, exist_ok=False)
     for d in ['PNG', 'TIFF16'] + (['comparaciones'] if with_comparisons else []):
         (output/d).mkdir()
-    (output/'configuracion.json').write_text(json.dumps({'volume': asdict(volume), 'settings': asdict(s), 'status': 'RUNNING'}, indent=2))
+    (output/'configuracion.json').write_text(json.dumps({'volume': asdict(volume), 'settings': asdict(s), 'height_summary':height_summary(volume,s), 'status': 'RUNNING'}, indent=2))
     completed = 0
     try:
         with (output/'correspondencias.csv').open('w', newline='') as f:

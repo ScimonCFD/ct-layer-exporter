@@ -31,7 +31,13 @@ Z_CT = Z_referencia + sentido × (capa − capa_referencia) × espesor
 XY_máquina = rotación(XY_CT) + traslación
 ```
 
-En el modo automático, la capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. Exportar un subconjunto no mueve ese origen. Se conserva el espesor de fabricación; no se estira el CT para hacer caber un número de capas. La interfaz indica la cobertura aproximada y avisa si el rango solicitado excede la altura CT.
+En el modo automático, la capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. Exportar un subconjunto no mueve ese origen.
+
+El panel muestra la **extensión Z del CT**, el **número total de capas**, la **altura por capa calculada** y la **altura esperada** introducida por el usuario. Para N capas con sus centros en ambos extremos, el paso calculado es `extensión Z / (N − 1)`. El total de capas es independiente del rango parcial que se exporta.
+
+El selector **Paso para exportar** elige explícitamente entre el paso calculado y el esperado. Por defecto, una sesión nueva usa el calculado para repartir todas las capas sobre el volumen. Las configuraciones antiguas conservan su paso esperado. El campo **Paso efectivo de exportación** indica cuál se utilizará. Un aviso muestra diferencias absolutas y porcentuales cuando el paso calculado y el esperado no coinciden (tolerancia numérica de 0,001 µm). El valor esperado no se sobrescribe. Ambos valores, el modo elegido y la extensión se guardan en los metadatos.
+
+Usar el paso calculado es una distribución geométrica estimada, no una medición del espesor real. Usar el esperado conserva ese espesor y puede dejar capas fuera del CT. La interfaz indica la cobertura y los cortes fuera del volumen quedan registrados sin imagen.
 
 Una sola muestra puede tener aire, soportes o recortes en el volumen. Este origen automático es una suposición configurable: no demuestra que el límite del volumen sea la capa física 1. No se deduce automáticamente la identidad física de la muestra ni el sentido de fabricación. La coincidencia geométrica puede ser ambigua en piezas simétricas. Las salidas documentan que la correspondencia configurada no está validada independientemente.
 

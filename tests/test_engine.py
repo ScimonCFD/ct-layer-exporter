@@ -5,7 +5,7 @@ import csv
 from pathlib import Path
 import numpy as np
 import tifffile
-from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin
+from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin, height_summary, with_domain_step
 
 
 class GeometryTests(unittest.TestCase):
@@ -52,6 +52,26 @@ class GeometryTests(unittest.TestCase):
         auto=with_ct_origin(self.v,self.s)
         self.assertEqual(auto.z(1),2)
         self.assertEqual(auto.z(2),1)
+
+    def test_domain_step_places_first_and_last_at_ct_endpoints(self):
+        self.s.total_layers=766;self.s.expected_layer_step=.03
+        auto=with_ct_origin(self.v,with_domain_step(self.v,self.s))
+        self.assertAlmostEqual(auto.z(1),-2)
+        self.assertAlmostEqual(auto.z(766),2)
+        self.assertAlmostEqual(auto.layer_step,4/765)
+        self.assertEqual(auto.expected_layer_step,.03)
+        self.assertTrue(height_summary(self.v,auto)['mismatch'])
+        auto.first=158;auto.last=160
+        self.assertAlmostEqual(auto.z(158),-2+157*4/765)
+
+    def test_height_warning_agreement_and_disagreement(self):
+        self.s.total_layers=5;self.s.expected_layer_step=1
+        summary=height_summary(self.v,self.s)
+        self.assertEqual(summary['ct_extent_z_mm'],4)
+        self.assertEqual(summary['intervals'],4)
+        self.assertFalse(summary['mismatch'])
+        self.s.expected_layer_step=.9
+        self.assertTrue(height_summary(self.v,self.s)['mismatch'])
 
     def test_outside_and_invalid(self):
         self.s.anchor_z=100

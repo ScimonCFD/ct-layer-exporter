@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
-                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range)
+                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step)
 from PIL import Image
 import numpy as np
 from viewer import VolumeViewer, surface_mesh
@@ -76,12 +76,18 @@ class Window(QWidget):
         layout.addWidget(source)
         layers = QGroupBox('2 · Capas y altura'); form = QFormLayout(layers)
         self.origin_mode=QComboBox();self.origin_mode.addItem('Inicio del CT → capa 1 (sin referencia)','ct_boundary');self.origin_mode.addItem('Capa de referencia manual','reference');form.addRow('Origen de capas',self.origin_mode)
+        self.extent_field=QLineEdit();self.extent_field.setReadOnly(True);form.addRow('Extensión Z del CT (mm)',self.extent_field)
+        self.total_layers=QSpinBox();self.total_layers.setRange(2,100000);self.total_layers.setValue(766);form.addRow('Número total de capas',self.total_layers)
+        self.calculated_field=QLineEdit();self.calculated_field.setReadOnly(True);form.addRow('Altura por capa calculada',self.calculated_field)
         for key, title, default in [('first','Primera capa',1),('last','Última capa',766),('anchor_layer','Capa de referencia',1)]:
             w = QSpinBox(); w.setRange(1,100000); w.setValue(default); self.fields[key]=w; form.addRow(title,w)
         self.number(form,'anchor_z','Z CT de referencia (mm)',0,6)
         self.fields['anchor_layer'].setEnabled(False);self.fields['anchor_z'].setEnabled(False)
         self.coverage=QLabel('Cargue un volumen para calcular la cobertura.');self.coverage.setWordWrap(True);form.addRow(self.coverage)
-        self.number(form,'layer_step','Espesor de capa (mm)',.03,6,minimum=.000001)
+        self.number(form,'layer_step','Altura esperada de capa (mm)',.03,6,minimum=.000001)
+        self.step_mode=QComboBox();self.step_mode.addItem('Usar calculada: extensión / (N − 1)','domain');self.step_mode.addItem('Usar altura esperada del usuario','expected');form.addRow('Paso para exportar',self.step_mode)
+        self.effective_field=QLineEdit();self.effective_field.setReadOnly(True);form.addRow('Paso efectivo de exportación',self.effective_field)
+        self.height_warning=QLabel('La extensión se refiere al volumen CT, no a una segmentación del material.');self.height_warning.setWordWrap(True);form.addRow(self.height_warning)
         self.direction = QComboBox(); self.direction.addItem('+Z al aumentar capa (por confirmar)',1); self.direction.addItem('−Z al aumentar capa (por confirmar)',-1)
         form.addRow('Sentido de fabricación',self.direction)
         self.number(form,'pixel','Paso del píxel (mm)',.015913,6,minimum=.001)
@@ -132,6 +138,9 @@ class Window(QWidget):
         self.direction.currentIndexChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_coverage)
         self.origin_mode.currentIndexChanged.connect(self.origin_changed)
+        self.total_layers.valueChanged.connect(self.heights_changed)
+        self.step_mode.currentIndexChanged.connect(self.heights_changed)
+        self.fields['layer_step'].valueChanged.connect(self.heights_changed)
         for key in ['first','last','layer_step']:self.fields[key].valueChanged.connect(self.update_coverage)
         preset_path=os.environ.get('CT_EXPORT_PRESET','')
         if preset_path:
@@ -145,22 +154,38 @@ class Window(QWidget):
         s.direction=self.direction.currentData();s.byte_order=self.byte_order.currentData();s.logs=self.logs.text()
         for key,value in self.hidden_settings.items():setattr(s,key,value)
         s.origin_mode=self.origin_mode.currentData()
+        s.total_layers=self.total_layers.value();s.expected_layer_step=s.layer_step;s.step_mode=self.step_mode.currentData()
+        if s.step_mode=='domain':s=with_domain_step(self.current_volume(),s)
         if s.origin_mode=='ct_boundary':s=with_ct_origin(self.current_volume(),s)
         s.validate();return s
 
     def origin_changed(self):
         manual=self.origin_mode.currentData()=='reference'
         for key in ['anchor_layer','anchor_z']:self.fields[key].setEnabled(manual)
-        self.banner.setText('Referencia manual: compruebe la correspondencia con los logs.' if manual else 'Origen automático: capa 1 en el inicio del volumen CT. No cambia el espesor de fabricación ni confirma el inicio físico de la impresión.')
+        self.banner.setText('Referencia manual: compruebe la correspondencia con los logs.' if manual else 'Origen automático: capa 1 en el inicio del volumen CT. El paso de exportación elegido se muestra debajo; el inicio físico de la impresión no está confirmado.')
+        self.update_coverage();self.update_cut_plane()
+
+    def heights_changed(self):
         self.update_coverage();self.update_cut_plane()
 
     def update_coverage(self):
         try:
             v=self.current_volume();s=self.get_settings();lo,hi=scene_z_range(v)
-            available=int(np.floor((hi-lo)/s.layer_step))+1
+            summary=height_summary(v,s)
+            self.extent_field.setText('%.6f'%summary['ct_extent_z_mm'])
+            self.calculated_field.setText('%.8f mm  (%.3f µm)'%(summary['calculated_step_mm'],1000*summary['calculated_step_mm']))
+            self.effective_field.setText('%.8f mm  (%.3f µm)'%(s.layer_step,1000*s.layer_step))
+            if summary['mismatch']:
+                self.height_warning.setText('Aviso: calculada %.3f µm ≠ esperada %.3f µm. Diferencia: %+.3f µm (%+.2f%%). El cálculo usa el volumen CT y %d intervalos, no mide el espesor real de fabricación.'%(1000*summary['calculated_step_mm'],1000*summary['expected_step_mm'],1000*summary['difference_mm'],summary['difference_percent'],summary['intervals']))
+                self.height_warning.setStyleSheet('background:#fff1cc;color:#4d3900;padding:6px;')
+            else:
+                self.height_warning.setText('La altura calculada coincide con la esperada dentro de la tolerancia numérica (0,001 µm). Extensión del volumen CT; no del material segmentado.')
+                self.height_warning.setStyleSheet('background:#def2e4;color:#17452a;padding:6px;')
+            available=int(np.floor((hi-lo)/s.layer_step+1e-8))+1
             outside=min(s.z(s.first),s.z(s.last))<lo-1e-7 or max(s.z(s.first),s.z(s.last))>hi+1e-7
             self.coverage.setText('Altura CT: %.3f mm · unas %d capas a %.3f mm. %s'% (hi-lo,available,s.layer_step,'El rango solicitado excede el CT; los cortes fuera se registrarán sin imagen.' if outside else 'El rango solicitado cabe en la altura del CT.'))
-        except (ValueError,AttributeError):pass
+        except (ValueError,AttributeError):
+            self.extent_field.clear();self.calculated_field.clear();self.effective_field.clear()
 
     def browse_project(self):
         path,_=QFileDialog.getOpenFileName(self,'Proyecto CT',str(ROOT),'VGSTUDIO (*.vgl)')
@@ -322,7 +347,9 @@ class Window(QWidget):
         try:
             cfg=json.loads(Path(p).read_text());s=Settings(**cfg['settings']);s.validate();self.current_preset=s
             self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures']}
-            for key,w in self.fields.items():w.setValue(getattr(s,key))
+            for key,w in self.fields.items():w.setValue(s.expected_layer_step if key=='layer_step' and 'expected_layer_step' in cfg['settings'] else getattr(s,key))
+            self.total_layers.setValue(s.total_layers)
+            self.step_mode.setCurrentIndex(0 if s.step_mode=='domain' else 1)
             self.direction.setCurrentIndex(0 if s.direction==1 else 1)
             self.origin_mode.setCurrentIndex(0 if s.origin_mode=='ct_boundary' else 1)
             self.byte_order.setCurrentIndex(0 if s.byte_order=='little' else 1)
