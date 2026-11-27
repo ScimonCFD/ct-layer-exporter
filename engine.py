@@ -65,6 +65,7 @@ class Settings:
     total_layers: int = 766
     expected_layer_step: float = .03
     step_mode: str = 'expected'
+    xy_extent_mode: str = 'configured'
 
     def validate(self):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
@@ -121,6 +122,18 @@ def height_summary(volume,settings):
 def with_domain_step(volume,settings):
     summary=height_summary(volume,settings)
     return replace(settings,layer_step=summary['calculated_step_mm'],step_mode='domain')
+
+
+def with_volume_xy(volume,settings):
+    """Full-volume XY envelope, optionally mapped into machine coordinates."""
+    half=np.array(volume.grid)*np.array(volume.spacing)/2
+    corners=np.array([[x,y,z,1] for x in [-half[0],half[0]] for y in [-half[1],half[1]] for z in [-half[2],half[2]]])
+    scene=corners@np.array(volume.matrix).reshape(4,4)
+    angle=np.radians(settings.angle)
+    rotation=np.array([[np.cos(angle),-np.sin(angle)],[np.sin(angle),np.cos(angle)]])
+    machine=scene[:,:2]@rotation.T+[settings.tx,settings.ty]
+    return replace(settings,xmin=float(machine[:,0].min()),xmax=float(machine[:,0].max()),
+                   ymin=float(machine[:,1].min()),ymax=float(machine[:,1].max()),xy_extent_mode='volume')
 
 
 def read_project(path):

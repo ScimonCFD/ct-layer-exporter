@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
-                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step)
+                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy)
 from PIL import Image
 import numpy as np
 from viewer import VolumeViewer, surface_mesh
@@ -89,12 +89,11 @@ class Window(QWidget):
         self.number(form,'pixel','Paso del píxel (mm)',.015913,6,minimum=.001)
         self.byte_order=QComboBox(); self.byte_order.addItem('Little endian (usado en la prueba)','little');self.byte_order.addItem('Big endian','big');form.addRow('Bytes del volumen',self.byte_order)
         layout.addWidget(layers)
-        align = QGroupBox('3 · Región y alineación X/Y'); form=QFormLayout(align)
-        defaults=Settings()
-        for key,label in [('xmin','X mínima máquina (mm)'),('xmax','X máxima máquina (mm)'),('ymin','Y mínima máquina (mm)'),('ymax','Y máxima máquina (mm)'),('tx','Traslación CT → máquina X (mm)'),('ty','Traslación CT → máquina Y (mm)'),('angle','Rotación CT → máquina (°)')]:
-            self.number(form,key,label,getattr(defaults,key),6)
-        preset=QPushButton('Reaplicar alineación de la configuración cargada');preset.clicked.connect(self.preset);form.addRow(preset)
-        note=QLabel('La alineación pertenece al objeto y a la impresión usados para calibrarla. Revísela al cargar otro objeto.');note.setWordWrap(True);form.addRow(note)
+        align = QGroupBox('3 · Extensión X/Y automática'); form=QFormLayout(align)
+        self.xy_fields={}
+        for key,label in [('xmin','X mínima (mm)'),('xmax','X máxima (mm)'),('ymin','Y mínima (mm)'),('ymax','Y máxima (mm)')]:
+            w=QLineEdit();w.setReadOnly(True);self.xy_fields[key]=w;form.addRow(label,w)
+        self.xy_note=QLabel('Se calcularán los límites del volumen al cargar el objeto.');self.xy_note.setWordWrap(True);form.addRow(self.xy_note)
         layout.addWidget(align)
         contrast=QGroupBox('4 · Visualización y logs');form=QFormLayout(contrast)
         self.number(form,'black','Negro (intensidad)',2700,0,minimum=0)
@@ -129,7 +128,7 @@ class Window(QWidget):
         self.status=QLabel('Preparado.');self.status.setWordWrap(True);main.addWidget(self.status)
         self.last_output=None
         self.preview_layer.valueChanged.connect(self.update_cut_plane)
-        for key in ['layer_step','xmin','xmax','ymin','ymax','tx','ty','angle']:
+        for key in ['layer_step']:
             self.fields[key].valueChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_coverage)
@@ -151,6 +150,7 @@ class Window(QWidget):
         s.total_layers=self.total_layers.value();s.expected_layer_step=s.layer_step;s.step_mode=self.step_mode.currentData()
         if s.step_mode=='domain':s=with_domain_step(self.current_volume(),s)
         s=with_ct_origin(self.current_volume(),s)
+        s=with_volume_xy(self.current_volume(),s)
         s.validate();return s
 
     def heights_changed(self):
@@ -160,6 +160,7 @@ class Window(QWidget):
     def update_coverage(self):
         try:
             v=self.current_volume();s=self.get_settings();lo,hi=scene_z_range(v)
+            self.update_xy_display(s)
             summary=height_summary(v,s)
             self.extent_field.setText('%.6f'%summary['ct_extent_z_mm'])
             self.calculated_field.setText('%.8f mm  (%.3f µm)'%(summary['calculated_step_mm'],1000*summary['calculated_step_mm']))
@@ -175,6 +176,12 @@ class Window(QWidget):
             self.coverage.setText('Altura CT: %.3f mm · unas %d capas a %.3f mm. %s'% (hi-lo,available,s.layer_step,'El rango solicitado excede el CT; los cortes fuera se registrarán sin imagen.' if outside else 'El rango solicitado cabe en la altura del CT.'))
         except (ValueError,AttributeError):
             self.extent_field.clear();self.calculated_field.clear();self.effective_field.clear()
+            for w in self.xy_fields.values():w.clear()
+
+    def update_xy_display(self,s):
+        for key,w in self.xy_fields.items():w.setText('%.6f'%getattr(s,key))
+        calibrated=any(abs(x)>1e-12 for x in [s.tx,s.ty,s.angle])
+        self.xy_note.setText('Límites del volumen CT completo, no de material segmentado. '+('Se aplica la alineación CT → máquina de la configuración cargada.' if calibrated else 'Coordenadas de escena CT. No hay alineación con los logs cargada; la superposición no está registrada.'))
 
     def browse_project(self):
         path,_=QFileDialog.getOpenFileName(self,'Proyecto CT',str(ROOT),'VGSTUDIO (*.vgl)')
@@ -219,12 +226,7 @@ class Window(QWidget):
                 if index>=0:self.objects.setCurrentIndex(index)
                 self.desired_volume=''
             if not self.restoring_config:
-                for key in ['tx','ty','angle']:self.fields[key].setValue(0)
-                v=self.volumes[self.objects.currentIndex()]
-                half=np.array(v.grid)*v.spacing/2
-                corners=np.array([[x,y,z,1] for x in [-half[0],half[0]] for y in [-half[1],half[1]] for z in [-half[2],half[2]]])
-                world=corners@np.array(v.matrix).reshape(4,4)
-                for key,value in [('xmin',world[:,0].min()),('xmax',world[:,0].max()),('ymin',world[:,1].min()),('ymax',world[:,1].max())]:self.fields[key].setValue(value)
+                for key in ['tx','ty','angle']:self.hidden_settings[key]=0
             self.restoring_config=False
             self.object_changed()
             self.update_coverage()
@@ -238,16 +240,12 @@ class Window(QWidget):
             v=self.volumes[k];self.info.setText('%s · %s vóxeles · paso %s mm. Volumen completo, sin máscaras de análisis.'%(v.name,' × '.join(map(str,v.grid)),', '.join('%.6f'%x for x in v.spacing)))
             if hasattr(self,'viewer'):
                 self.viewer.ready=False
+            if hasattr(self,'xy_fields'):self.update_coverage()
 
     def current_volume(self):
         if str(Path(self.project.text()).resolve())!=self.loaded_path or not self.volumes:
             raise ValueError('Primero pulse «Leer objetos del proyecto».')
         return self.volumes[self.objects.currentIndex()]
-
-    def preset(self):
-        s=self.current_preset or Settings()
-        for key in ['xmin','xmax','ymin','ymax','tx','ty','angle']:self.fields[key].setValue(getattr(s,key))
-        self.status.setText('Alineación reaplicada; compruebe la vista previa para este objeto.')
 
     def update_cut_plane(self):
         try:self.viewer.set_cut(self.get_settings(),self.preview_layer.value())
@@ -335,7 +333,7 @@ class Window(QWidget):
     def apply_configuration(self,p):
         try:
             cfg=json.loads(Path(p).read_text());s=Settings(**cfg['settings']);s.validate();self.current_preset=s
-            self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures']}
+            self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures','tx','ty','angle']}
             for key,w in self.fields.items():w.setValue(s.expected_layer_step if key=='layer_step' and 'expected_layer_step' in cfg['settings'] else getattr(s,key))
             self.total_layers.setValue(s.total_layers)
             self.step_mode.setCurrentIndex(0 if s.step_mode=='domain' else 1)

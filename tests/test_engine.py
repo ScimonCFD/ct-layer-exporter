@@ -5,7 +5,7 @@ import csv
 from pathlib import Path
 import numpy as np
 import tifffile
-from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin, height_summary, with_domain_step
+from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin, height_summary, with_domain_step, with_volume_xy
 
 
 class GeometryTests(unittest.TestCase):
@@ -72,6 +72,20 @@ class GeometryTests(unittest.TestCase):
         self.assertFalse(summary['mismatch'])
         self.s.expected_layer_step=.9
         self.assertTrue(height_summary(self.v,self.s)['mismatch'])
+
+    def test_xy_envelope_comes_from_full_volume(self):
+        self.s.xmin=-999;self.s.xmax=999
+        auto=with_volume_xy(self.v,self.s)
+        self.assertEqual((auto.xmin,auto.xmax,auto.ymin,auto.ymax),(-2.5,2.5,-2.5,2.5))
+        self.assertEqual(auto.xy_extent_mode,'volume')
+
+    def test_xy_envelope_applies_scene_and_machine_transforms(self):
+        self.v.grid=[2,4,6]
+        matrix=np.eye(4);matrix[:3,3]=[3,4,5]
+        self.v.matrix=matrix.T.ravel().tolist()
+        self.s.angle=90;self.s.tx=10;self.s.ty=20
+        auto=with_volume_xy(self.v,self.s)
+        np.testing.assert_allclose([auto.xmin,auto.xmax,auto.ymin,auto.ymax],[4,8,22,24])
 
     def test_outside_and_invalid(self):
         self.s.anchor_z=100

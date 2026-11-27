@@ -18,7 +18,7 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 1. Elegir un `.vgl` y pulsar **Leer objetos del proyecto**. Mantener la carpeta `[vg-data]` junto al proyecto.
 2. Seleccionar el volumen completo compatible. El visor **Objeto 3D** genera automáticamente una isosuperficie reducida. Arrastrar con el botón izquierdo desde cualquier parte del área del visor para girarla, incluidos sus márgenes. La rueda hacia arriba acerca y hacia abajo aleja, sin activar herramientas de la barra. Ajustar su umbral y pulsar **Actualizar visor 3D** si hace falta.
 3. Indicar el **número total de capas N**. La herramienta exporta siempre de la **1 a la N** y coloca la capa 1 en el extremo inicial del CT según el sentido elegido. No se solicitan primera capa, última capa ni capa de referencia. Configurar el sentido y el paso de exportación. El plano amarillo indica dónde queda el corte seleccionado.
-4. Configurar el recorte X/Y y la transformación entre coordenadas de escena CT y máquina. Las coordenadas de ambos sistemas no son intercambiables.
+4. Revisar los límites X/Y, calculados automáticamente a partir del volumen y mostrados como campos de solo lectura. No se introducen coordenadas manuales. Sin configuración, las imágenes usan coordenadas de escena CT. Una configuración cargada puede aportar una transformación CT → máquina para comparar con los logs; los límites se recalculan después de aplicarla.
 5. Elegir la carpeta de logs y pulsar **Vista previa** para ver el CT, los disparos o su superposición.
 6. Pulsar **Exportar capas**. Cada ejecución crea una carpeta nueva con PNG visibles, TIFF de 16 bits, configuración, tabla de correspondencias y estado final. Opcionalmente genera una comparación por capa.
 
@@ -42,6 +42,8 @@ Usar el paso calculado es una distribución geométrica estimada, no una medici�
 Una sola muestra puede tener aire, soportes o recortes en el volumen. Este origen automático es una suposición configurable: no demuestra que el límite del volumen sea la capa física 1. No se deduce automáticamente la identidad física de la muestra ni el sentido de fabricación. La coincidencia geométrica puede ser ambigua en piezas simétricas. Las salidas documentan que la correspondencia configurada no está validada independientemente.
 
 Los puntos del log son posiciones demandadas; no prueban por sí solos que se haya consolidado material en esas posiciones. Las comparaciones usan coordenadas numéricas, no capturas de figuras.
+
+La extensión X/Y usa la envolvente del volumen completo transformado, incluidos posibles márgenes de aire, no una segmentación del material. La aplicación no deduce automáticamente la posición de esa muestra en la plataforma de fabricación. Sin alineación CT → máquina, las superposiciones con los logs no están registradas. Las configuraciones antiguas conservan su transformación, pero sus recortes X/Y manuales se sustituyen por la extensión completa del objeto.
 
 ## Formatos admitidos
 

@@ -49,5 +49,19 @@ class LayerRangeGuiTests(unittest.TestCase):
             self.assertEqual((current.first,current.last,current.anchor_layer),(1,766,1))
             self.assertEqual(current.anchor_z,-2)
 
+    def test_xy_fields_are_read_only_and_ignore_old_crop(self):
+        w=self.window
+        self.assertFalse({'xmin','xmax','ymin','ymax','tx','ty','angle'}&set(w.fields))
+        w.update_coverage()
+        self.assertTrue(all(field.isReadOnly() for field in w.xy_fields.values()))
+        self.assertEqual(w.get_settings().xmax,2.5)
+        # Old clipping rectangle is deliberately not part of the new GUI.
+        old=Settings(xmin=-1,xmax=1,ymin=-1,ymax=1,tx=10,ty=20)
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'old.json';p.write_text(json.dumps({'project':self.path,'settings':old.__dict__}))
+            with patch.object(w,'inspect'):w.apply_configuration(p)
+        current=w.get_settings()
+        self.assertEqual((current.xmin,current.xmax,current.ymin,current.ymax),(7.5,12.5,17.5,22.5))
+
 
 if __name__=='__main__':unittest.main()
