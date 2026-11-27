@@ -338,7 +338,7 @@ def comparison(image, meta, x, y, path):
     fig.clear()
 
 
-def export_series(volume, data, s, output, with_comparisons, progress, cancel):
+def export_series(volume, data, s, output, with_comparisons, progress, cancel, on_progress=lambda done,total:None):
     s.validate()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
@@ -346,6 +346,8 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel):
         (output/d).mkdir()
     (output/'configuracion.json').write_text(json.dumps({'volume': asdict(volume), 'settings': asdict(s), 'height_summary':height_summary(volume,s), 'status': 'RUNNING'}, indent=2))
     completed = 0
+    total=s.last-s.first+1
+    on_progress(0,total)
     try:
         with (output/'correspondencias.csv').open('w', newline='') as f:
             writer = csv.DictWriter(f, fieldnames=['layer', 'ct_z_mm', 'status', 'png', 'tiff', 'shot_source', 'shot_count', 'comparison', 'inside_fraction'])
@@ -353,7 +355,7 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel):
             for layer in range(s.first, s.last+1):
                 if cancel():
                     raise Cancelled()
-                progress('Exportando capa %d (%d/%d)' % (layer, completed+1, s.last-s.first+1))
+                progress('Exportando capa %d (%d/%d)' % (layer, layer-s.first+1, total))
                 row = dict(layer=layer, ct_z_mm=s.z(layer), status='MAPPING_NOT_VALIDATED', png='', tiff='', shot_source='', shot_count='', comparison='', inside_fraction='')
                 try:
                     im, meta = sample(volume, data, s, layer)
@@ -361,7 +363,9 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel):
                     if 'completamente fuera' not in str(exc):
                         raise
                     row['status'] = 'OUTSIDE_CT_VOLUME'
-                    writer.writerow(row); f.flush(); continue
+                    writer.writerow(row); f.flush()
+                    on_progress(layer-s.first+1,total)
+                    continue
                 name = 'capa_%04d' % layer
                 png, tif = 'PNG/'+name+'.png', 'TIFF16/'+name+'.tif'
                 tifffile.imwrite(str(output/tif), im, photometric='minisblack', compression='deflate', description=json.dumps(meta))
@@ -377,6 +381,7 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel):
                     else:
                         row['status'] = 'MAPPING_NOT_VALIDATED_LOG_MISSING'
                 writer.writerow(row); f.flush(); completed += 1
+                on_progress(layer-s.first+1,total)
     except BaseException as exc:
         (output/'estado.json').write_text(json.dumps({'status': 'CANCELLED' if isinstance(exc, Cancelled) else 'FAILED', 'completed': completed, 'message': str(exc)}, indent=2))
         raise

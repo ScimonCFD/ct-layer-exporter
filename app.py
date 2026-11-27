@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer
 from PySide6.QtGui import QPixmap, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QFormLayout, QLineEdit, QPushButton, QFileDialog, QComboBox, QDoubleSpinBox,
-    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget)
+    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
                     comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy)
@@ -24,15 +24,19 @@ DEFAULT_PROJECT = os.environ.get('CT_EXPORT_PROJECT','')
 
 class Worker(QThread):
     progress = Signal(str)
+    layer_progress = Signal(int,int)
     result = Signal(object)
     failed = Signal(str)
-    def __init__(self, fn):
+    def __init__(self, fn, with_counts=False):
         super().__init__()
         self.fn = fn
+        self.with_counts=with_counts
         self.stop = threading.Event()
     def run(self):
         try:
-            self.result.emit(self.fn(self.progress.emit, self.stop.is_set))
+            args=(self.progress.emit,self.stop.is_set)
+            if self.with_counts:args+=(self.layer_progress.emit,)
+            self.result.emit(self.fn(*args))
         except Cancelled:
             self.failed.emit('Operación cancelada. Si había exportación, se conserva su estado parcial.')
         except Exception as exc:
@@ -48,6 +52,7 @@ class Window(QWidget):
         self.volumes = []
         self.loaded_path = ''
         self.last_preview = None
+        self.export_running=False
         self.restoring_config = False
         self.desired_volume = ''
         self.current_preset = None
@@ -124,6 +129,7 @@ class Window(QWidget):
         self.caption=QLabel('Los puntos son coordenadas demandadas registradas por la máquina; no son una medición del material fundido.');self.caption.setWordWrap(True);rl.addWidget(self.caption)
         row=QHBoxLayout();self.output=QLineEdit(str(ROOT/'ct_export'/'exportacion_gui'));b=QPushButton('Elegir salida…');b.clicked.connect(self.browse_output);row.addWidget(self.output);row.addWidget(b);rl.addLayout(row)
         row=QHBoxLayout();self.export_btn=QPushButton('Exportar capas');self.export_btn.clicked.connect(self.export);self.cancel_btn=QPushButton('Cancelar');self.cancel_btn.setEnabled(False);self.cancel_btn.clicked.connect(self.cancel);row.addWidget(self.export_btn);row.addWidget(self.cancel_btn);rl.addLayout(row)
+        self.export_progress=QProgressBar();self.export_progress.setRange(0,100);self.export_progress.setValue(0);self.export_progress.setFormat('Sin exportación en curso');rl.addWidget(self.export_progress)
         self.open_btn=QPushButton('Abrir última exportación');self.open_btn.setEnabled(False);self.open_btn.clicked.connect(self.open_output);rl.addWidget(self.open_btn)
         self.status=QLabel('Preparado.');self.status.setWordWrap(True);main.addWidget(self.status)
         self.last_output=None
@@ -196,12 +202,13 @@ class Window(QWidget):
         path=QFileDialog.getExistingDirectory(self,'Carpeta donde crear la exportación',str(ROOT/'ct_export'))
         if path:self.output.setText(str(Path(path)/'exportacion_gui'))
 
-    def run_job(self,fn,done):
+    def run_job(self,fn,done,with_counts=False):
         if self.worker is not None:return
         for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn]:w.setEnabled(False)
         self.cancel_btn.setEnabled(True)
-        self.worker=Worker(fn)
+        self.worker=Worker(fn,with_counts)
         self.worker.progress.connect(self.status.setText)
+        self.worker.layer_progress.connect(self.update_export_progress)
         self.worker.result.connect(done)
         self.worker.failed.connect(self.error)
         self.worker.finished.connect(self.finished)
@@ -210,7 +217,18 @@ class Window(QWidget):
     def finished(self):
         for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn]:w.setEnabled(True)
         self.cancel_btn.setEnabled(False)
+        if self.export_running:
+            if self.export_progress.maximum()==0:
+                self.export_progress.setRange(0,100);self.export_progress.setValue(0);self.export_progress.setFormat('Preparación interrumpida')
+            elif self.export_progress.value()<self.export_progress.maximum():
+                self.export_progress.setFormat('%p% · %v/%m capas procesadas · interrumpida')
+            self.export_running=False
         self.worker.deleteLater();self.worker=None
+
+    def update_export_progress(self,processed,total):
+        self.export_progress.setRange(0,total)
+        self.export_progress.setValue(processed)
+        self.export_progress.setFormat('%p% · %v/%m capas procesadas')
 
     def error(self,text):
         self.status.setText(text);QMessageBox.warning(self,'No se pudo completar',text)
@@ -293,18 +311,23 @@ class Window(QWidget):
         if hasattr(self,'preview_kind'):self.render_preview()
 
     def export(self):
+        if self.worker is not None:return
         try:v=self.current_volume();s=self.get_settings()
         except Exception as e:self.error(str(e));return
         base=Path(self.output.text()).expanduser().resolve()
         output=base/('capas_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
         with_comp=self.comparisons.isChecked()
-        def work(progress,cancel):
+        self.export_running=True
+        self.export_progress.setRange(0,0);self.export_progress.setFormat('Preparando volumen…')
+        def work(progress,cancel,counts):
             data=load_volume(v,CACHE,s.byte_order,progress,cancel)
-            return str(export_series(v,data,s,output,with_comp,progress,cancel))
+            if cancel():raise Cancelled()
+            return str(export_series(v,data,s,output,with_comp,progress,cancel,on_progress=counts))
         def done(result):
             self.last_output=result;self.open_btn.setEnabled(True)
+            self.export_progress.setFormat('%p% · %v/%m capas procesadas · terminado')
             self.status.setText('Exportación terminada: '+result+' · correspondencia configurada, no validada independientemente.')
-        self.run_job(work,done)
+        self.run_job(work,done,with_counts=True)
 
     def cancel(self):
         if self.worker:self.worker.stop.set();self.status.setText('Cancelando al terminar la operación actual…')

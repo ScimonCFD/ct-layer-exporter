@@ -63,5 +63,22 @@ class LayerRangeGuiTests(unittest.TestCase):
         current=w.get_settings()
         self.assertEqual((current.xmin,current.xmax,current.ymin,current.ymax),(7.5,12.5,17.5,22.5))
 
+    def test_threaded_export_updates_progress_to_requested_total(self):
+        from PySide6.QtTest import QTest
+        w=self.window;w.total_layers.setValue(3);w.fields['pixel'].setValue(1)
+        w.comparisons.setChecked(False)
+        with tempfile.TemporaryDirectory() as tmp:
+            w.output.setText(tmp)
+            with patch('app.load_volume',return_value=np.ones((5,5,5),dtype=np.uint16)),patch.object(w,'error') as errors:
+                w.export()
+                for _ in range(300):
+                    if w.worker is None:break
+                    QTest.qWait(10)
+                self.assertIsNone(w.worker)
+                errors.assert_not_called()
+            self.assertEqual((w.export_progress.value(),w.export_progress.maximum()),(3,3))
+            self.assertIn('terminado',w.export_progress.format())
+            self.assertTrue((Path(w.last_output)/'estado.json').exists())
+
 
 if __name__=='__main__':unittest.main()

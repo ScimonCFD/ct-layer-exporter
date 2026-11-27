@@ -24,6 +24,8 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 
 El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el volumen original e interpolación lineal. El umbral 3D no segmenta ni modifica los cortes exportados.
 
+Durante la exportación, la barra muestra porcentaje y capas procesadas sobre el total, por ejemplo `42% · 322/766 capas procesadas`. Avanza cuando termina cada capa, después de guardar sus imágenes y su comparación si corresponde. Las capas fuera del CT también cuentan como procesadas porque quedan registradas en el CSV sin imagen. Mientras se prepara el volumen se muestra un indicador de actividad; al cancelar se conserva el progreso parcial.
+
 ## Correspondencia con las capas
 
 ```text

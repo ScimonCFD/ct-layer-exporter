@@ -114,5 +114,27 @@ class GeometryTests(unittest.TestCase):
                 export_series(self.v,self.data,self.s,p,False,lambda s:None,lambda:True)
             self.assertEqual(json.loads((p/'estado.json').read_text())['status'],'CANCELLED')
 
+    def test_progress_counts_finished_rows_including_outside_planes(self):
+        self.s.last=4
+        events=[]
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'export'
+            def counted(done,total):
+                events.append((done,total))
+                if done:
+                    with (p/'correspondencias.csv').open() as f:
+                        self.assertEqual(len(list(csv.DictReader(f))),done)
+            export_series(self.v,self.data,self.s,p,False,lambda s:None,lambda:False,on_progress=counted)
+            self.assertEqual(events,[(0,4),(1,4),(2,4),(3,4),(4,4)])
+            self.assertEqual(json.loads((p/'estado.json').read_text())['completed'],3)
+
+    def test_cancelled_export_does_not_report_full_progress(self):
+        events=[]
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(Cancelled):
+                export_series(self.v,self.data,self.s,Path(tmp)/'export',False,lambda s:None,
+                              lambda:len(events)>1,on_progress=lambda done,total:events.append((done,total)))
+        self.assertEqual(events,[(0,2),(1,2)])
+
 
 if __name__=='__main__':unittest.main()
