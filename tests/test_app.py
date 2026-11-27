@@ -100,6 +100,32 @@ class LayerRangeGuiTests(unittest.TestCase):
         self.assertFalse(w.direction.isEnabled())
         panel.close()
 
+    def test_shared_z_updates_plane_and_original_ct_then_assigns_reference(self):
+        from PySide6.QtTest import QTest
+        w=self.window;w.fields['pixel'].setValue(1)
+        w.viewer.ready=True
+        with patch.object(w.viewer,'set_cut') as plane,patch('app.load_volume',return_value=np.full((5,5,5),5000,dtype=np.uint16)),patch.object(w,'error') as errors:
+            w.slice_z.setValue(1)
+            settings,layer=plane.call_args.args
+            self.assertAlmostEqual(settings.z(layer),1)
+            w.assign_live_reference(0)
+            self.assertIsNone(w.pending_references[0])
+            for _ in range(200):
+                QTest.qWait(10)
+                if w.live_result is not None:break
+            errors.assert_not_called()
+            self.assertIsNotNone(w.live_result)
+            self.assertAlmostEqual(w.live_result['z'],1)
+            self.assertFalse(w.live_image.pixmap().isNull())
+            w.assign_layer.setValue(158);w.assign_live_reference(0)
+            self.assertEqual(w.pending_references[0],{'layer':158,'z_mm':1})
+            w.z_slider.setValue(500)
+            self.assertIsNone(w.live_result)
+            settings,layer=plane.call_args.args
+            self.assertAlmostEqual(settings.z(layer),-1)
+            w.live_timer.stop()
+        w.viewer.ready=False
+
     def test_switching_object_clears_reference_calibration(self):
         w=self.window
         w.set_references([{'layer':158,'z_mm':-1},{'layer':766,'z_mm':2}])

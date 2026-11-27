@@ -4,6 +4,8 @@ import sys
 import tempfile
 import threading
 import os
+import math
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -11,7 +13,7 @@ from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer
 from PySide6.QtGui import QPixmap, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QFormLayout, QLineEdit, QPushButton, QFileDialog, QComboBox, QDoubleSpinBox,
-    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar)
+    QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar, QSlider)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
                     comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy, with_references)
@@ -61,6 +63,10 @@ class Window(QWidget):
         self.references=[]
         self.reference_volume=None
         self.calibration_panel=None
+        self.manual_z=None
+        self.live_result=None
+        self.live_request=0
+        self.live_timer=QTimer(self);self.live_timer.setSingleShot(True);self.live_timer.timeout.connect(self.refresh_live_ct)
         self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
         self.fields = {}
         main = QVBoxLayout(self)
@@ -127,9 +133,26 @@ class Window(QWidget):
         viewer_page=QWidget();vp=QVBoxLayout(viewer_page)
         controls=QHBoxLayout();self.mesh_threshold=QDoubleSpinBox();self.mesh_threshold.setRange(0,65535);self.mesh_threshold.setValue(3900);controls.addWidget(QLabel('Umbral superficie 3D'));controls.addWidget(self.mesh_threshold)
         self.mesh_btn=QPushButton('Actualizar visor 3D');self.mesh_btn.clicked.connect(self.build_3d);controls.addWidget(self.mesh_btn);vp.addLayout(controls)
-        self.viewer=VolumeViewer();vp.addWidget(self.viewer,1)
+        self.slice_z=QDoubleSpinBox();self.slice_z.setDecimals(6);self.slice_z.setRange(-100000,100000);self.slice_z.setSingleStep(.015913)
+        zrow=QHBoxLayout();zrow.addWidget(QLabel('Z del plano CT (mm)'));zrow.addWidget(self.slice_z)
+        self.z_slider=QSlider(Qt.Horizontal);self.z_slider.setRange(0,2000);zrow.addWidget(self.z_slider,1);vp.addLayout(zrow)
+        self.two_panels=QSplitter(Qt.Horizontal)
+        self.viewer=VolumeViewer();self.two_panels.addWidget(self.viewer)
+        ct_panel=QWidget();ct_layout=QVBoxLayout(ct_panel)
+        self.live_title=QLabel('Corte CT en el plano marcado');self.live_title.setWordWrap(True);ct_layout.addWidget(self.live_title)
+        self.live_image=QLabel('El corte CT aparecerá aquí al cargar el objeto.');self.live_image.setAlignment(Qt.AlignCenter);self.live_image.setMinimumSize(220,240);self.live_image.setStyleSheet('background:#111;color:white;');ct_layout.addWidget(self.live_image,1)
+        self.pending_references=[None,None]
+        refrow=QHBoxLayout();refrow.addWidget(QLabel('Este corte corresponde a la capa:'))
+        self.assign_layer=QSpinBox();self.assign_layer.setRange(1,self.total_layers.value());refrow.addWidget(self.assign_layer);ct_layout.addLayout(refrow)
+        refrow=QHBoxLayout()
+        for index in range(2):
+            button=QPushButton('Guardar referencia '+str(index+1));button.clicked.connect(lambda checked=False,i=index:self.assign_live_reference(i));refrow.addWidget(button)
+        ct_layout.addLayout(refrow)
+        self.pending_info=QLabel('Identifique dos cortes para calibrar la numeración.');self.pending_info.setWordWrap(True);ct_layout.addWidget(self.pending_info)
+        self.apply_live=QPushButton('Aplicar numeración de capas');self.apply_live.clicked.connect(self.apply_live_references);ct_layout.addWidget(self.apply_live)
+        self.two_panels.addWidget(ct_panel);self.two_panels.setSizes([500,500]);vp.addWidget(self.two_panels,1)
         vp.addWidget(QLabel('Arrastre desde cualquier parte para girar · rueda: zoom · plano amarillo: corte seleccionado.'))
-        self.tabs.addTab(viewer_page,'Objeto 3D')
+        self.tabs.addTab(viewer_page,'Objeto 3D y corte CT')
         slices=QWidget();sl=QVBoxLayout(slices)
         self.preview_kind=QComboBox();self.preview_kind.addItems(['CT, puntos y superposición','Solo CT']);self.preview_kind.currentIndexChanged.connect(self.render_preview);sl.addWidget(self.preview_kind)
         self.image=QLabel('Cargue un objeto y pulse «Vista previa».');self.image.setAlignment(Qt.AlignCenter);self.image.setMinimumSize(400,300);self.image.setStyleSheet('background:#20242a;color:#dbe2ec;');sl.addWidget(self.image,1)
@@ -141,7 +164,10 @@ class Window(QWidget):
         self.open_btn=QPushButton('Abrir última exportación');self.open_btn.setEnabled(False);self.open_btn.clicked.connect(self.open_output);rl.addWidget(self.open_btn)
         self.status=QLabel('Preparado.');self.status.setWordWrap(True);main.addWidget(self.status)
         self.last_output=None
-        self.preview_layer.valueChanged.connect(self.update_cut_plane)
+        self.preview_layer.valueChanged.connect(self.layer_changed)
+        self.slice_z.valueChanged.connect(self.z_changed)
+        self.z_slider.valueChanged.connect(self.slider_z_changed)
+        for key in ['black','white']:self.fields[key].valueChanged.connect(self.update_cut_plane)
         for key in ['layer_step']:
             self.fields[key].valueChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_cut_plane)
@@ -172,15 +198,29 @@ class Window(QWidget):
 
     def heights_changed(self):
         self.preview_layer.setMaximum(self.total_layers.value())
+        self.assign_layer.setMaximum(self.total_layers.value())
         self.direction.setEnabled(self.step_mode.currentData()!='calibrated')
         self.update_coverage();self.update_cut_plane()
 
     def open_calibration(self):
         try:self.current_volume()
         except ValueError as exc:self.error(str(exc));return
-        if self.calibration_panel is not None:self.calibration_panel.close()
-        self.calibration_panel=CalibrationPanel(self)
-        self.calibration_panel.show();self.calibration_panel.raise_()
+        self.tabs.setCurrentIndex(0)
+        self.slice_z.setFocus()
+
+    def assign_live_reference(self,index):
+        if self.live_result is None:
+            self.pending_info.setText('Espere a que aparezca el corte CT antes de asignarlo.');return
+        self.pending_references[index]={'layer':self.assign_layer.value(),'z_mm':self.live_result['z']}
+        self.pending_info.setText('; '.join('Referencia %d: capa %d → Z %.6f mm'%(i+1,p['layer'],p['z_mm']) for i,p in enumerate(self.pending_references) if p))
+
+    def apply_live_references(self):
+        try:
+            if any(p is None for p in self.pending_references):raise ValueError('Guarde primero las dos referencias.')
+            self.set_references(self.pending_references)
+            self.preview_layer.setValue(self.assign_layer.value())
+            self.layer_changed()
+        except (ValueError,TypeError) as exc:self.error(str(exc))
 
     def set_references(self,pairs):
         fitted=with_references(Settings(total_layers=self.total_layers.value()),pairs)
@@ -196,6 +236,8 @@ class Window(QWidget):
 
     def clear_references(self):
         self.references=[];self.reference_volume=None
+        self.pending_references=[None,None]
+        self.pending_info.setText('Identifique dos cortes para calibrar la numeración.')
         if self.step_mode.currentData()=='calibrated':self.step_mode.setCurrentIndex(0)
         self.step_mode.model().item(2).setEnabled(False)
         self.reference_info.setText('Sin cortes identificados.')
@@ -304,6 +346,10 @@ class Window(QWidget):
             if self.reference_volume is not None and v.signature!=self.reference_volume:self.clear_references()
             if hasattr(self,'viewer'):
                 self.viewer.ready=False
+            self.manual_z=None;self.live_request+=1;self.live_result=None
+            self.pending_references=[None,None]
+            self.pending_info.setText('Identifique dos cortes para calibrar la numeración.')
+            if hasattr(self,'live_image'):self.live_image.clear();self.live_image.setText('Cargando objeto…')
             if hasattr(self,'xy_fields'):self.update_coverage()
 
     def current_volume(self):
@@ -311,9 +357,67 @@ class Window(QWidget):
             raise ValueError('Primero pulse «Leer objetos del proyecto».')
         return self.volumes[self.objects.currentIndex()]
 
+    def current_cut(self):
+        s=self.get_settings();layer=self.preview_layer.value()
+        if self.manual_z is not None:
+            return replace(s,anchor_layer=1,anchor_z=self.manual_z,direction=1),1
+        return s,layer
+
+    def layer_changed(self):
+        self.manual_z=None;self.update_cut_plane()
+
+    def z_changed(self):
+        self.manual_z=self.slice_z.value();self.update_cut_plane()
+
+    def slider_z_changed(self,value):
+        try:
+            lo,hi=scene_z_range(self.current_volume())
+            self.slice_z.setValue(lo+(hi-lo)*value/2000)
+        except ValueError:pass
+
     def update_cut_plane(self):
-        try:self.viewer.set_cut(self.get_settings(),self.preview_layer.value())
+        try:
+            s,layer=self.current_cut();z=s.z(layer)
+            lo,hi=scene_z_range(self.current_volume())
+            self.slice_z.blockSignals(True)
+            # Keep an out-of-volume mapped layer visible numerically rather than
+            # silently clamping its plane to another Z.
+            self.slice_z.setRange(min(math.ceil(lo*1e6)/1e6,z),max(math.floor(hi*1e6)/1e6,z))
+            self.slice_z.setSingleStep(min(self.current_volume().spacing));self.slice_z.setValue(z);self.slice_z.blockSignals(False)
+            self.z_slider.blockSignals(True);self.z_slider.setValue(round(2000*(z-lo)/(hi-lo)));self.z_slider.blockSignals(False)
+            self.viewer.set_cut(s,layer)
+            self.live_request+=1;self.live_result=None
+            self.live_title.setText('Corte CT solicitado: Z=%.6f mm'%z)
+            self.live_image.clear();self.live_image.setText('Actualizando corte CT…')
+            if self.viewer.ready:self.live_timer.start(180)
         except (ValueError,AttributeError):pass
+
+    def refresh_live_ct(self):
+        if not self.viewer.ready:return
+        if self.worker is not None:self.live_timer.start(150);return
+        try:v=self.current_volume();s,layer=self.current_cut()
+        except ValueError:return
+        request=self.live_request;path=Path(self.temp.name)/'live_ct.png';z=s.z(layer)
+        def work(progress,cancel):
+            data=load_volume(v,CACHE,s.byte_order,progress,cancel)
+            if cancel():raise Cancelled()
+            try:im,meta=sample(v,data,s,layer)
+            except ValueError as exc:
+                if 'completamente fuera' in str(exc):return {'outside':True,'z':z}
+                raise
+            Image.fromarray(visible(im,s)).save(str(path))
+            return {'outside':False,'z':meta['ct_scene_z_mm'],'path':str(path),'signature':v.signature}
+        def done(result):
+            if request!=self.live_request:self.live_timer.start(0);return
+            if result['outside']:
+                self.live_title.setText('Z=%.6f mm · fuera del volumen CT'%result['z']);self.live_image.setText('No hay datos CT en ese plano.');return
+            self.live_result=result;self.render_live_ct()
+            self.live_title.setText('Corte CT visible: Z=%.6f mm · mismo plano amarillo del panel 3D'%result['z'])
+        self.run_job(work,done)
+
+    def render_live_ct(self):
+        if self.live_result:
+            pix=QPixmap(self.live_result['path']);self.live_image.setPixmap(pix.scaled(self.live_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
 
     def build_3d(self):
         if self.worker is not None:return
@@ -355,6 +459,7 @@ class Window(QWidget):
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if hasattr(self,'preview_kind'):self.render_preview()
+        if hasattr(self,'live_image'):self.render_live_ct()
 
     def export(self):
         if self.worker is not None:return
@@ -420,6 +525,7 @@ class Window(QWidget):
         except Exception as e:self.error(str(e))
 
     def closeEvent(self,event):
+        self.live_timer.stop()
         if self.worker:
             self.cancel();event.ignore();self.status.setText('Cancelando. Cierre la ventana cuando termine la operación actual.')
         else:self.temp.cleanup();event.accept()

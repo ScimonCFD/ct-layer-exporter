@@ -26,16 +26,15 @@ El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el 
 
 ## Calibrar la numeración con cortes reconocibles
 
-El botón **Calibrar con cortes CT…** abre un segundo panel independiente. No requiere escribir una Z de referencia conocida de antemano:
+La pestaña **Objeto 3D y corte CT** muestra dos paneles simultáneos: el objeto con su plano amarillo a la izquierda y la imagen extraída directamente del volumen CT en esa misma Z a la derecha. La barra **Z del plano CT (mm)** y su control numérico mueven ambos juntos. Cambiar **Capa a comparar** también actualiza ambos paneles según la numeración actual.
 
-1. Recorrer el volumen con la barra, los botones Corte o el control de posición Z. El panel muestra el corte CT actual con su contraste.
-2. Opcionalmente, abrir una figura de puntos en el espacio de la derecha para comparar las formas. La figura no se interpreta automáticamente ni modifica la transformación X/Y.
-3. Al reconocer una sección (por ejemplo, la última capa con una marca), indicar su **número de capa** y pulsar **Guardar referencia A**.
-4. Elegir otro corte reconocible, separado en altura, indicar su número y pulsar **Guardar referencia B**.
-5. Revisar el paso ajustado, sentido y posiciones extrapoladas de las capas 1 y N. Pulsar **Aplicar numeración de capas**.
-6. Verificar una tercera capa que no se haya utilizado para ajustar, con la vista previa normal y los logs.
+1. Recorrer Z hasta reconocer un corte, por ejemplo la marca «7» de la capa 766.
+2. Indicar **Este corte corresponde a la capa** y pulsar **Guardar referencia 1**.
+3. Buscar otro corte reconocible, indicar su número y pulsar **Guardar referencia 2**.
+4. Pulsar **Aplicar numeración de capas**. El programa calcula el paso y el sentido usando ambas referencias.
+5. Verificar una tercera capa con los logs.
 
-La referencia se vincula a la posición de la imagen realmente cargada. Mientras se calcula otro corte, los botones de asignación permanecen desactivados. Dos números iguales o dos posiciones Z iguales se rechazan.
+La referencia se vincula al corte CT realmente visible. Mientras se calcula otro corte, se impide asignarlo. Dos números iguales o dos posiciones Z iguales se rechazan. **Calibrar con cortes CT…** lleva a estos mismos paneles.
 
 El ajuste es lineal: `Z = Z_A + (capa − capa_A) × (Z_B − Z_A)/(capa_B − capa_A)`. Determina el desplazamiento, el sentido y el paso efectivo en Z; no registra por sí solo X/Y ni confirma identidad física. Las capas fuera del intervalo A/B son extrapoladas. La interfaz avisa si parte del rango 1–N sale del volumen.
 
