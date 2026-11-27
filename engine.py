@@ -11,7 +11,7 @@ import gzip
 import os
 import tempfile
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, asdict, replace
+from dataclasses import dataclass, asdict, replace, field
 from pathlib import Path
 
 import numpy as np
@@ -66,6 +66,7 @@ class Settings:
     expected_layer_step: float = .03
     step_mode: str = 'expected'
     xy_extent_mode: str = 'configured'
+    reference_pairs: list = field(default_factory=list)
 
     def validate(self):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
@@ -79,7 +80,7 @@ class Settings:
             raise ValueError('Paso y contraste inválidos.')
         if self.direction not in [-1, 1] or self.byte_order not in ['little', 'big']:
             raise ValueError('Sentido u orden de bytes inválido.')
-        if self.total_layers < 2 or self.expected_layer_step <= 0 or self.step_mode not in ['expected','domain']:
+        if self.total_layers < 2 or self.expected_layer_step <= 0 or self.step_mode not in ['expected','domain','calibrated']:
             raise ValueError('Número total de capas o espesor esperado inválido.')
         if (self.xmax-self.xmin)*(self.ymax-self.ymin)/self.pixel**2 > 16000000:
             raise ValueError('Demasiados píxeles: aumente el paso de imagen.')
@@ -122,6 +123,28 @@ def height_summary(volume,settings):
 def with_domain_step(volume,settings):
     summary=height_summary(volume,settings)
     return replace(settings,layer_step=summary['calculated_step_mm'],step_mode='domain')
+
+
+def with_references(settings,pairs):
+    """Two user-identified cuts define Z = intercept + slope * log layer."""
+    if len(pairs)!=2:
+        raise ValueError('Asigne exactamente dos referencias.')
+    parsed=[]
+    for p in pairs:
+        layer=p['layer'];z=float(p['z_mm'])
+        if not np.isfinite(layer) or int(layer)!=layer or not 1<=layer<=settings.total_layers or not np.isfinite(z):
+            raise ValueError('Referencia inválida: revise número de capa y posición CT.')
+        parsed.append({'layer':int(layer),'z_mm':z})
+    parsed.sort(key=lambda p:p['layer'])
+    a,b=parsed
+    if a['layer']==b['layer']:
+        raise ValueError('Las referencias deben tener números de capa distintos.')
+    slope=(b['z_mm']-a['z_mm'])/(b['layer']-a['layer'])
+    if abs(slope)<1e-9:
+        raise ValueError('Las referencias deben estar en posiciones Z distintas.')
+    return replace(settings,anchor_layer=a['layer'],anchor_z=a['z_mm'],layer_step=abs(slope),
+                   direction=1 if slope>0 else -1,origin_mode='two_references',
+                   step_mode='calibrated',reference_pairs=parsed)
 
 
 def with_volume_xy(volume,settings):

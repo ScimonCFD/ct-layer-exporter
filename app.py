@@ -14,10 +14,11 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
-                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy)
+                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy, with_references)
 from PIL import Image
 import numpy as np
 from viewer import VolumeViewer, surface_mesh
+from calibration import CalibrationPanel
 
 DEFAULT_PROJECT = os.environ.get('CT_EXPORT_PROJECT','')
 
@@ -57,6 +58,9 @@ class Window(QWidget):
         self.desired_volume = ''
         self.current_preset = None
         self.hidden_settings = {}
+        self.references=[]
+        self.reference_volume=None
+        self.calibration_panel=None
         self.temp = tempfile.TemporaryDirectory(prefix='ct_gui_')
         self.fields = {}
         main = QVBoxLayout(self)
@@ -87,7 +91,11 @@ class Window(QWidget):
         self.coverage=QLabel('Cargue un volumen para calcular la cobertura.');self.coverage.setWordWrap(True);form.addRow(self.coverage)
         self.number(form,'layer_step','Altura esperada de capa (mm)',.03,6,minimum=.000001)
         self.step_mode=QComboBox();self.step_mode.addItem('Usar calculada: extensión / (N − 1)','domain');self.step_mode.addItem('Usar altura esperada del usuario','expected');form.addRow('Paso para exportar',self.step_mode)
+        self.step_mode.addItem('Usar dos cortes identificados','calibrated');self.step_mode.model().item(2).setEnabled(False)
         self.effective_field=QLineEdit();self.effective_field.setReadOnly(True);form.addRow('Paso efectivo de exportación',self.effective_field)
+        self.calibrate_btn=QPushButton('Calibrar con cortes CT…');self.calibrate_btn.clicked.connect(self.open_calibration);form.addRow(self.calibrate_btn)
+        self.reference_info=QLabel('Sin cortes identificados.');self.reference_info.setWordWrap(True);form.addRow(self.reference_info)
+        clear_refs=QPushButton('Quitar calibración de capas');clear_refs.clicked.connect(self.clear_references);form.addRow(clear_refs)
         self.height_warning=QLabel('La extensión se refiere al volumen CT, no a una segmentación del material.');self.height_warning.setWordWrap(True);form.addRow(self.height_warning)
         self.direction = QComboBox(); self.direction.addItem('+Z al aumentar capa (por confirmar)',1); self.direction.addItem('−Z al aumentar capa (por confirmar)',-1)
         form.addRow('Sentido de fabricación',self.direction)
@@ -154,14 +162,45 @@ class Window(QWidget):
         for key,value in self.hidden_settings.items():setattr(s,key,value)
         s.first=1;s.last=self.total_layers.value();s.origin_mode='ct_boundary'
         s.total_layers=self.total_layers.value();s.expected_layer_step=s.layer_step;s.step_mode=self.step_mode.currentData()
-        if s.step_mode=='domain':s=with_domain_step(self.current_volume(),s)
-        s=with_ct_origin(self.current_volume(),s)
+        if s.step_mode=='calibrated':
+            s=with_references(s,self.references)
+        else:
+            if s.step_mode=='domain':s=with_domain_step(self.current_volume(),s)
+            s=with_ct_origin(self.current_volume(),s)
         s=with_volume_xy(self.current_volume(),s)
         s.validate();return s
 
     def heights_changed(self):
         self.preview_layer.setMaximum(self.total_layers.value())
+        self.direction.setEnabled(self.step_mode.currentData()!='calibrated')
         self.update_coverage();self.update_cut_plane()
+
+    def open_calibration(self):
+        try:self.current_volume()
+        except ValueError as exc:self.error(str(exc));return
+        if self.calibration_panel is not None:self.calibration_panel.close()
+        self.calibration_panel=CalibrationPanel(self)
+        self.calibration_panel.show();self.calibration_panel.raise_()
+
+    def set_references(self,pairs):
+        fitted=with_references(Settings(total_layers=self.total_layers.value()),pairs)
+        lo,hi=scene_z_range(self.current_volume())
+        if any(p['z_mm']<lo-1e-6 or p['z_mm']>hi+1e-6 for p in fitted.reference_pairs):
+            raise ValueError('Las referencias deben quedar dentro de este CT.')
+        self.references=fitted.reference_pairs;self.reference_volume=self.current_volume().signature
+        self.step_mode.model().item(2).setEnabled(True);self.step_mode.setCurrentIndex(2)
+        self.direction.setCurrentIndex(0 if fitted.direction==1 else 1)
+        self.reference_info.setText('Referencias: '+ '; '.join('capa %d → Z %.6f mm'%(p['layer'],p['z_mm']) for p in self.references))
+        self.banner.setText('Numeración calibrada con dos cortes identificados por el usuario. Compruebe una tercera capa para validar el ajuste.')
+        self.heights_changed()
+
+    def clear_references(self):
+        self.references=[];self.reference_volume=None
+        if self.step_mode.currentData()=='calibrated':self.step_mode.setCurrentIndex(0)
+        self.step_mode.model().item(2).setEnabled(False)
+        self.reference_info.setText('Sin cortes identificados.')
+        self.banner.setText('Origen automático: capa 1 en el inicio del CT. La distribución geométrica no está registrada con los logs.')
+        self.heights_changed()
 
     def update_coverage(self):
         try:
@@ -177,6 +216,10 @@ class Window(QWidget):
             else:
                 self.height_warning.setText('La altura calculada coincide con la esperada dentro de la tolerancia numérica (0,001 µm). Extensión del volumen CT; no del material segmentado.')
                 self.height_warning.setStyleSheet('background:#def2e4;color:#17452a;padding:6px;')
+            if s.step_mode=='calibrated':
+                difference=100*(s.layer_step-s.expected_layer_step)/s.expected_layer_step
+                self.height_warning.setText('Calibración por referencias: %.3f µm/capa; esperada %.3f µm (%+.2f%%). La altura total/N es solo informativa y no determina esta numeración.'%(1000*s.layer_step,1000*s.expected_layer_step,difference))
+                self.height_warning.setStyleSheet('background:#fff1cc;color:#4d3900;padding:6px;')
             available=int(np.floor((hi-lo)/s.layer_step+1e-8))+1
             outside=min(s.z(s.first),s.z(s.last))<lo-1e-7 or max(s.z(s.first),s.z(s.last))>hi+1e-7
             self.coverage.setText('Altura CT: %.3f mm · unas %d capas a %.3f mm. %s'% (hi-lo,available,s.layer_step,'El rango solicitado excede el CT; los cortes fuera se registrarán sin imagen.' if outside else 'El rango solicitado cabe en la altura del CT.'))
@@ -237,6 +280,7 @@ class Window(QWidget):
         path=self.project.text()
         def done(result):
             self.volumes,errors=result;self.loaded_path=str(Path(path).resolve())
+            if not self.restoring_config:self.clear_references()
             self.objects.clear()
             for v in self.volumes:self.objects.addItem(v.name)
             if self.desired_volume:
@@ -246,6 +290,7 @@ class Window(QWidget):
             if not self.restoring_config:
                 for key in ['tx','ty','angle']:self.hidden_settings[key]=0
             self.restoring_config=False
+            if self.references:self.reference_volume=self.volumes[self.objects.currentIndex()].signature
             self.object_changed()
             self.update_coverage()
             self.status.setText('Proyecto leído. '+('Objetos omitidos: '+'; '.join(errors) if errors else ''))
@@ -256,6 +301,7 @@ class Window(QWidget):
         k=self.objects.currentIndex()
         if 0<=k<len(self.volumes):
             v=self.volumes[k];self.info.setText('%s · %s vóxeles · paso %s mm. Volumen completo, sin máscaras de análisis.'%(v.name,' × '.join(map(str,v.grid)),', '.join('%.6f'%x for x in v.spacing)))
+            if self.reference_volume is not None and v.signature!=self.reference_volume:self.clear_references()
             if hasattr(self,'viewer'):
                 self.viewer.ready=False
             if hasattr(self,'xy_fields'):self.update_coverage()
@@ -359,13 +405,18 @@ class Window(QWidget):
             self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures','tx','ty','angle']}
             for key,w in self.fields.items():w.setValue(s.expected_layer_step if key=='layer_step' and 'expected_layer_step' in cfg['settings'] else getattr(s,key))
             self.total_layers.setValue(s.total_layers)
-            self.step_mode.setCurrentIndex(0 if s.step_mode=='domain' else 1)
+            self.references=list(s.reference_pairs);self.reference_volume=None
+            self.step_mode.model().item(2).setEnabled(bool(self.references))
+            self.step_mode.setCurrentIndex({'domain':0,'expected':1,'calibrated':2}[s.step_mode])
             self.direction.setCurrentIndex(0 if s.direction==1 else 1)
             self.byte_order.setCurrentIndex(0 if s.byte_order=='little' else 1)
             self.logs.setText(s.logs);self.project.setText(cfg['project']);self.restoring_config=True;self.desired_volume=cfg.get('volume_name','');self.inspect()
             self.preview_layer.setValue(1)
             self.heights_changed()
             self.banner.setText('Capas 1 a %d · origen en el extremo inicial del CT según el sentido elegido. Compruebe sentido, cobertura y alineación.'%self.total_layers.value())
+            if self.references:
+                self.reference_info.setText('Referencias: '+'; '.join('capa %d → Z %.6f mm'%(p['layer'],p['z_mm']) for p in self.references))
+                self.banner.setText('Configuración con dos cortes identificados; comprobar la calibración con otra capa.')
         except Exception as e:self.error(str(e))
 
     def closeEvent(self,event):

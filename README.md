@@ -24,6 +24,23 @@ Necesita una sesión gráfica. El repositorio contiene únicamente código; cada
 
 El visor 3D usa datos reducidos únicamente para dibujar. La extracción usa el volumen original e interpolación lineal. El umbral 3D no segmenta ni modifica los cortes exportados.
 
+## Calibrar la numeración con cortes reconocibles
+
+El botón **Calibrar con cortes CT…** abre un segundo panel independiente. No requiere escribir una Z de referencia conocida de antemano:
+
+1. Recorrer el volumen con la barra, los botones Corte o el control de posición Z. El panel muestra el corte CT actual con su contraste.
+2. Opcionalmente, abrir una figura de puntos en el espacio de la derecha para comparar las formas. La figura no se interpreta automáticamente ni modifica la transformación X/Y.
+3. Al reconocer una sección (por ejemplo, la última capa con una marca), indicar su **número de capa** y pulsar **Guardar referencia A**.
+4. Elegir otro corte reconocible, separado en altura, indicar su número y pulsar **Guardar referencia B**.
+5. Revisar el paso ajustado, sentido y posiciones extrapoladas de las capas 1 y N. Pulsar **Aplicar numeración de capas**.
+6. Verificar una tercera capa que no se haya utilizado para ajustar, con la vista previa normal y los logs.
+
+La referencia se vincula a la posición de la imagen realmente cargada. Mientras se calcula otro corte, los botones de asignación permanecen desactivados. Dos números iguales o dos posiciones Z iguales se rechazan.
+
+El ajuste es lineal: `Z = Z_A + (capa − capa_A) × (Z_B − Z_A)/(capa_B − capa_A)`. Determina el desplazamiento, el sentido y el paso efectivo en Z; no registra por sí solo X/Y ni confirma identidad física. Las capas fuera del intervalo A/B son extrapoladas. La interfaz avisa si parte del rango 1–N sale del volumen.
+
+Al aplicarlo, **Paso para exportar** cambia a **Usar dos cortes identificados**. La altura total/N queda como información, no reemplaza la calibración. El espesor esperado no se modifica. **Guardar configuración** conserva ambas referencias; cambiar de objeto las desactiva. **Quitar calibración de capas** vuelve a la distribución geométrica por la extensión CT.
+
 Durante la exportación, la barra muestra porcentaje y capas procesadas sobre el total, por ejemplo `42% · 322/766 capas procesadas`. Avanza cuando termina cada capa, después de guardar sus imágenes y su comparación si corresponde. Las capas fuera del CT también cuentan como procesadas porque quedan registradas en el CSV sin imagen. Mientras se prepara el volumen se muestra un indicador de actividad; al cancelar se conserva el progreso parcial.
 
 ## Correspondencia con las capas
@@ -37,7 +54,7 @@ La capa 1 se coloca en el primer plano del volumen CT (o en el último si el sen
 
 El panel muestra la **extensión Z del CT**, el **número total de capas**, la **altura por capa calculada** y la **altura esperada** introducida por el usuario. Para N capas con sus centros en ambos extremos, el paso calculado es `extensión Z / (N − 1)`.
 
-El selector **Paso para exportar** elige explícitamente entre el paso calculado y el esperado. Por defecto, una sesión nueva usa el calculado para repartir todas las capas sobre el volumen. Las configuraciones antiguas conservan su paso esperado. El campo **Paso efectivo de exportación** indica cuál se utilizará. Un aviso muestra diferencias absolutas y porcentuales cuando el paso calculado y el esperado no coinciden (tolerancia numérica de 0,001 µm). El valor esperado no se sobrescribe. Ambos valores, el modo elegido y la extensión se guardan en los metadatos.
+El selector **Paso para exportar** elige explícitamente entre el paso calculado, el esperado y el ajustado con dos cortes identificados. Por defecto, una sesión nueva usa el calculado para repartir todas las capas sobre el volumen. Las configuraciones antiguas conservan su paso esperado. El campo **Paso efectivo de exportación** indica cuál se utilizará. Un aviso muestra diferencias absolutas y porcentuales cuando el paso calculado y el esperado no coinciden (tolerancia numérica de 0,001 µm). El valor esperado no se sobrescribe. Ambos valores, el modo elegido, las referencias y la extensión se guardan en los metadatos.
 
 Usar el paso calculado es una distribución geométrica estimada, no una medición del espesor real. Usar el esperado conserva ese espesor y puede dejar capas fuera del CT. La interfaz indica la cobertura y los cortes fuera del volumen quedan registrados sin imagen.
 

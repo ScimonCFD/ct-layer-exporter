@@ -5,7 +5,7 @@ import csv
 from pathlib import Path
 import numpy as np
 import tifffile
-from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin, height_summary, with_domain_step, with_volume_xy
+from engine import Volume, Settings, sample, export_series, Cancelled, with_ct_origin, height_summary, with_domain_step, with_volume_xy, with_references
 
 
 class GeometryTests(unittest.TestCase):
@@ -86,6 +86,23 @@ class GeometryTests(unittest.TestCase):
         self.s.angle=90;self.s.tx=10;self.s.ty=20
         auto=with_volume_xy(self.v,self.s)
         np.testing.assert_allclose([auto.xmin,auto.xmax,auto.ymin,auto.ymax],[4,8,22,24])
+
+    def test_two_references_fit_exact_positions_and_both_directions(self):
+        forward=with_references(self.s,[{'layer':766,'z_mm':20.18},{'layer':158,'z_mm':1.94}])
+        self.assertAlmostEqual(forward.z(158),1.94)
+        self.assertAlmostEqual(forward.z(766),20.18)
+        self.assertAlmostEqual(forward.layer_step,.03)
+        self.assertEqual(forward.direction,1)
+        reverse=with_references(self.s,[{'layer':158,'z_mm':18},{'layer':766,'z_mm':1}])
+        self.assertEqual(reverse.direction,-1)
+        self.assertAlmostEqual(reverse.z(766),1)
+        self.assertAlmostEqual(reverse.z(158),18)
+
+    def test_reference_fit_rejects_ambiguous_or_invalid_pairs(self):
+        for pairs in [[],[{'layer':1,'z_mm':0},{'layer':1,'z_mm':1}],
+                      [{'layer':1,'z_mm':0},{'layer':2,'z_mm':0}],
+                      [{'layer':1,'z_mm':0},{'layer':999,'z_mm':1}]]:
+            with self.assertRaises(ValueError):with_references(self.s,pairs)
 
     def test_outside_and_invalid(self):
         self.s.anchor_z=100

@@ -80,5 +80,49 @@ class LayerRangeGuiTests(unittest.TestCase):
             self.assertIn('terminado',w.export_progress.format())
             self.assertTrue((Path(w.last_output)/'estado.json').exists())
 
+    def test_reference_panel_assigns_only_the_displayed_cut(self):
+        from calibration import CalibrationPanel
+        w=self.window;panel=CalibrationPanel(w)
+        panel.z.setValue(-1);panel.layer.setValue(158)
+        panel.assign_reference(0)
+        self.assertIsNone(panel.pairs[0])
+        panel.displayed_z=-1;panel.assign_reference(0)
+        panel.z.setValue(2);panel.layer.setValue(766)
+        panel.assign_reference(1)
+        self.assertIsNone(panel.pairs[1])
+        panel.displayed_z=2;panel.assign_reference(1)
+        self.assertTrue(panel.apply.isEnabled())
+        panel.apply_references()
+        s=w.get_settings()
+        self.assertEqual(s.step_mode,'calibrated')
+        self.assertAlmostEqual(s.z(158),-1)
+        self.assertAlmostEqual(s.z(766),2)
+        self.assertFalse(w.direction.isEnabled())
+        panel.close()
+
+    def test_switching_object_clears_reference_calibration(self):
+        w=self.window
+        w.set_references([{'layer':158,'z_mm':-1},{'layer':766,'z_mm':2}])
+        self.assertEqual(w.get_settings().step_mode,'calibrated')
+        w.volumes=[Volume(self.path,'Other',[5]*3,[1]*3,np.eye(4).ravel().tolist(),[],'other')]
+        w.object_changed()
+        self.assertEqual(w.references,[])
+        self.assertEqual(w.get_settings().step_mode,'domain')
+
+    def test_two_reference_configuration_round_trip(self):
+        w=self.window
+        w.set_references([{'layer':158,'z_mm':-1},{'layer':766,'z_mm':2}])
+        configured=w.get_settings()
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'references.json'
+            p.write_text(json.dumps({'project':self.path,'settings':configured.__dict__}))
+            w.clear_references()
+            with patch.object(w,'inspect'):w.apply_configuration(p)
+            restored=w.get_settings()
+            self.assertEqual(restored.reference_pairs,configured.reference_pairs)
+            self.assertEqual(restored.step_mode,'calibrated')
+            self.assertAlmostEqual(restored.z(158),-1)
+            self.assertAlmostEqual(restored.z(766),2)
+
 
 if __name__=='__main__':unittest.main()
