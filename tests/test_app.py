@@ -126,6 +126,19 @@ class LayerRangeGuiTests(unittest.TestCase):
             w.live_timer.stop()
         w.viewer.ready=False
 
+    def test_typed_z_moves_plane_when_confirmed(self):
+        from PySide6.QtTest import QTest
+        from PySide6.QtCore import Qt
+        w=self.window
+        with patch.object(w.viewer,'set_cut') as plane:
+            w.slice_z.setFocus();w.slice_z.selectAll()
+            QTest.keyClicks(w.slice_z,'1.234567')
+            self.assertIsNone(w.manual_z)
+            QTest.mouseClick(w.go_z,Qt.LeftButton)
+            settings,layer=plane.call_args.args
+            self.assertAlmostEqual(settings.z(layer),1.234567)
+            self.assertAlmostEqual(w.manual_z,1.234567)
+
     def test_switching_object_clears_reference_calibration(self):
         w=self.window
         w.set_references([{'layer':158,'z_mm':-1},{'layer':766,'z_mm':2}])

@@ -134,8 +134,11 @@ class Window(QWidget):
         controls=QHBoxLayout();self.mesh_threshold=QDoubleSpinBox();self.mesh_threshold.setRange(0,65535);self.mesh_threshold.setValue(3900);controls.addWidget(QLabel('Umbral superficie 3D'));controls.addWidget(self.mesh_threshold)
         self.mesh_btn=QPushButton('Actualizar visor 3D');self.mesh_btn.clicked.connect(self.build_3d);controls.addWidget(self.mesh_btn);vp.addLayout(controls)
         self.slice_z=QDoubleSpinBox();self.slice_z.setDecimals(6);self.slice_z.setRange(-100000,100000);self.slice_z.setSingleStep(.015913)
-        zrow=QHBoxLayout();zrow.addWidget(QLabel('Z del plano CT (mm)'));zrow.addWidget(self.slice_z)
-        self.z_slider=QSlider(Qt.Horizontal);self.z_slider.setRange(0,2000);zrow.addWidget(self.z_slider,1);vp.addLayout(zrow)
+        self.slice_z.setKeyboardTracking(False);self.slice_z.setMinimumWidth(150)
+        self.slice_z.setToolTip('Escriba la Z en milímetros y pulse Enter o «Ir a Z» para mover el plano y ver el corte CT.')
+        zrow=QHBoxLayout();zrow.addWidget(QLabel('Escribir Z del plano (mm):'));zrow.addWidget(self.slice_z)
+        self.go_z=QPushButton('Ir a Z');self.go_z.clicked.connect(self.go_to_z);zrow.addWidget(self.go_z);zrow.addStretch();vp.addLayout(zrow)
+        self.z_slider=QSlider(Qt.Horizontal);self.z_slider.setRange(0,2000);vp.addWidget(self.z_slider)
         self.two_panels=QSplitter(Qt.Horizontal)
         self.viewer=VolumeViewer();self.two_panels.addWidget(self.viewer)
         ct_panel=QWidget();ct_layout=QVBoxLayout(ct_panel)
@@ -368,6 +371,11 @@ class Window(QWidget):
 
     def z_changed(self):
         self.manual_z=self.slice_z.value();self.update_cut_plane()
+
+    def go_to_z(self):
+        self.slice_z.interpretText()
+        self.z_changed()
+        self.tabs.setCurrentIndex(0)
 
     def slider_z_changed(self,value):
         try:
