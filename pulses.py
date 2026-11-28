@@ -37,7 +37,7 @@ def export_pulse_figures(settings,output,progress=lambda text:None,cancel=lambda
     (output/'settings.json').write_text(json.dumps({'settings':asdict(settings),
         'meaning':'Laser-on Demand X/Y log samples; not measured melt geometry or independently identified pulses.'},indent=2))
     total=settings.last-settings.first+1
-    with (output/'layers.csv').open('w',newline='') as f:
+    with (output/'layers.csv').open('w',newline='',encoding='utf-8') as f:
         writer=csv.DictWriter(f,fieldnames=['layer','count','status','source','path']);writer.writeheader()
         for i,layer in enumerate(range(settings.first,settings.last+1),1):
             if cancel():raise Cancelled()

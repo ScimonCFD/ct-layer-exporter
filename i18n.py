@@ -5,7 +5,7 @@ import re
 from pathlib import Path
 from runtime_paths import workspace_root
 
-CATALOG=json.loads(Path(__file__).with_name('translations.json').read_text())
+CATALOG=json.loads(Path(__file__).with_name('translations.json').read_text(encoding='utf-8'))
 LANGUAGES={'es':'Español','en':'English','it':'Italiano'}
 _language='es'
 _PRINTF=re.compile(r'(?<!%)%(?:[-+0 #]*\d*(?:\.\d+)?)?[sdf]')
@@ -64,7 +64,7 @@ def preferences_path():
 def load_language():
     override=os.environ.get('CT_EXPORT_UI_LANGUAGE')
     if override in LANGUAGES:return override
-    try:language=json.loads(preferences_path().read_text()).get('language','es')
+    try:language=json.loads(preferences_path().read_text(encoding='utf-8')).get('language','es')
     except (OSError,ValueError,TypeError,AttributeError):return 'es'
     return language if language in LANGUAGES else 'es'
 

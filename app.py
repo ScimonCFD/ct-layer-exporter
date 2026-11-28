@@ -591,7 +591,7 @@ class Window(QWidget):
         def done(result):
             for layer,key in keys.items():
                 if key==self.pulse_cache_key(s,layer):
-                    self.pulse_cache[key]=json.loads((output/('layer_%04d_roi_points.json'%layer)).read_text())
+                    self.pulse_cache[key]=json.loads((output/('layer_%04d_roi_points.json'%layer)).read_text(encoding='utf-8'))
             self.last_output=result;self.open_btn.setEnabled(True)
             self.export_progress.setFormat('%p% · %v/%m figuras · terminado')
             self.status.setText('Figuras de pulsos guardadas en '+result)
@@ -686,7 +686,7 @@ class Window(QWidget):
 
     def apply_configuration(self,p):
         try:
-            cfg=json.loads(Path(p).read_text());s=Settings(**cfg['settings']);s.validate();self.current_preset=s
+            cfg=json.loads(Path(p).read_text(encoding='utf-8'));s=Settings(**cfg['settings']);s.validate();self.current_preset=s
             self.hidden_settings={key:getattr(s,key) for key in ['extracted','reference_figures','tx','ty','angle']}
             for field,value in zip(self.pulse_roi_fields,s.pulse_roi):field.setValue(value)
             for key,w in self.fields.items():w.setValue(s.expected_layer_step if key=='layer_step' and 'expected_layer_step' in cfg['settings'] else getattr(s,key))

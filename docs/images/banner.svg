@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 260" role="img" aria-label="CT Layer Exporter — CT volumes, build layers, laser logs">
+<defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#101f35"/><stop offset="1" stop-color="#173b54"/></linearGradient><linearGradient id="plane"><stop stop-color="#5bd5dd" stop-opacity=".10"/><stop offset="1" stop-color="#5bd5dd" stop-opacity=".5"/></linearGradient></defs>
+<rect width="1400" height="260" rx="24" fill="url(#bg)"/>
+<g fill="none" stroke="#8ad4dd" opacity=".08"><path d="M0 210H1400M0 170H1400M0 130H1400M0 90H1400M0 50H1400"/><path d="M900 0V260M980 0V260M1060 0V260M1140 0V260M1220 0V260M1300 0V260"/></g>
+<rect x="48" y="43" width="5" height="65" rx="2" fill="#62d9dd"/>
+<text x="74" y="92" fill="#fff" font-family="Segoe UI,Arial,sans-serif" font-size="52" font-weight="700">CT Layer Exporter</text>
+<text x="74" y="136" fill="#b8d0df" font-family="Segoe UI,Arial,sans-serif" font-size="24">From CT volumes to build layers.</text>
+<g font-family="Segoe UI,Arial,sans-serif" font-size="15" fill="#d2eaf1"><rect x="74" y="177" width="125" height="35" rx="17" fill="#25455b"/><text x="99" y="200">3D volume</text><rect x="211" y="177" width="125" height="35" rx="17" fill="#25455b"/><text x="243" y="200">CT slices</text><rect x="348" y="177" width="130" height="35" rx="17" fill="#25455b"/><text x="376" y="200">Laser logs</text></g>
+<g stroke-width="2" stroke-linejoin="round"><path d="M1030 125l150-62 151 62-151 63z" fill="url(#plane)" stroke="#46969f"/><path d="M1030 163l150-62 151 62-151 63z" fill="url(#plane)" stroke="#57bac2"/><path d="M1030 87l150-62 151 62-151 63z" fill="#72e1df" fill-opacity=".18" stroke="#8de8e4"/>
+<path d="M1030 87v76m150-13v76m151-139v76" fill="none" stroke="#4a8c9d" stroke-dasharray="4 5"/>
+<path d="M1084 87l65-26 60 25-64 27zM1180 113l38-16 53 21-38 17z" fill="#8be2e2" stroke="none"/>
+<g fill="#ffd180" stroke="none"><circle cx="1098" cy="163" r="3"/><circle cx="1112" cy="169" r="3"/><circle cx="1126" cy="175" r="3"/><circle cx="1140" cy="181" r="3"/><circle cx="1154" cy="187" r="3"/><circle cx="1168" cy="193" r="3"/><circle cx="1182" cy="199" r="3"/></g></g>
+</svg>

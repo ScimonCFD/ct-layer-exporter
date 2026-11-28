@@ -255,7 +255,7 @@ def load_volume(volume, cache_dir, byte_order, progress=lambda s: None, cancel=l
     known = Path(os.environ.get('CT_EXPORT_CACHE_MANIFEST', '/nonexistent'))
     reuse = Path(os.environ.get('CT_EXPORT_NATIVE_CACHE', '/nonexistent'))
     if byte_order == 'little' and known.exists() and reuse.exists():
-        cfg = json.loads(known.read_text())
+        cfg = json.loads(known.read_text(encoding='utf-8'))
         if (Path(cfg['project']).name == Path(volume.project).name and [str((ROOT / f).resolve()) for f in cfg['files']] == volume.files and cfg['grid'] == volume.grid and
                 cfg['spacing'] == volume.spacing and all(Path(f).stat().st_mtime_ns <= reuse.stat().st_mtime_ns for f in volume.files)):
             a = np.load(str(reuse), mmap_mode='r', allow_pickle=False)
@@ -335,7 +335,7 @@ def shots(layer, settings, cancel=lambda:False):
     if not source.is_file():
         return np.array([]), np.array([]), ''
     xs, ys = [], []
-    with source.open(newline='') as f:
+    with source.open(newline='',encoding='utf-8-sig') as f:
         for index,row in enumerate(csv.DictReader(f, delimiter='\t')):
             if index%10000==0 and cancel():raise Cancelled()
             x, y = float(row['Demand X']), float(row['Demand Y'])
@@ -378,7 +378,7 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel, o
     total=s.last-s.first+1
     on_progress(0,total)
     try:
-        with (output/'correspondencias.csv').open('w', newline='') as f:
+        with (output/'correspondencias.csv').open('w', newline='', encoding='utf-8') as f:
             writer = csv.DictWriter(f, fieldnames=['layer', 'ct_z_mm', 'status', 'png', 'tiff', 'shot_source', 'shot_count', 'comparison', 'inside_fraction'])
             writer.writeheader()
             for layer in range(s.first, s.last+1):
