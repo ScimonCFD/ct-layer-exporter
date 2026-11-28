@@ -3,135 +3,135 @@
 </p>
 
 <p align="center">
-  <strong>Del volumen CT a las capas de fabricación, con una comparación visual en cada paso.</strong><br>
-  Visor 3D · Cortes CT · Pulsos LPBF · Calibración por dos referencias
+  <strong>From CT volumes to manufacturing layers, with a visual comparison at every step.</strong><br>
+  3D visualisation · CT slices · LPBF laser points · Two-reference calibration
 </p>
 
 <p align="center">
   <a href="https://github.com/ScimonCFD/ct-layer-exporter/actions/workflows/windows.yml"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078D4"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&amp;logoColor=white">
   <img alt="Desktop GUI" src="https://img.shields.io/badge/Desktop-PySide6-41CD52">
-  <img alt="Languages" src="https://img.shields.io/badge/Idiomas-ES%20%C2%B7%20EN%20%C2%B7%20IT-168c94">
+  <img alt="Languages" src="https://img.shields.io/badge/Languages-EN%20%C2%B7%20ES%20%C2%B7%20IT-168c94">
 </p>
 
 <p align="center">
-  <a href="https://github.com/ScimonCFD/ct-layer-exporter/releases/latest"><strong>Descargar para Windows</strong></a>
-  &nbsp;·&nbsp; <a href="#cinco-pasos-de-principio-a-fin">Cómo usarlo</a>
-  &nbsp;·&nbsp; <a href="docs/manual.es.md">Manual completo</a>
-  &nbsp;·&nbsp; <a href="docs/windows.md">Instalación y compilación</a>
+  <a href="https://github.com/ScimonCFD/ct-layer-exporter/releases/latest"><strong>Download for Windows</strong></a>
+  &nbsp;·&nbsp; <a href="#five-steps-from-start-to-finish">Getting started</a>
+  &nbsp;·&nbsp; <a href="docs/manual.md">User manual</a>
+  &nbsp;·&nbsp; <a href="docs/windows.md">Installation and building</a>
 </p>
 
 ---
 
-**CT Layer Exporter** permite explorar una muestra escaneada, identificar qué posición Z corresponde a cada capa de impresión y exportar sus cortes. Las posiciones de láser de los logs ayudan a comparar la geometría planificada con el CT.
+**CT Layer Exporter** helps you explore a scanned specimen, identify which Z position corresponds to each printed layer and export the resulting CT slices. Laser positions recorded in LPBF machine logs provide a visual reference for comparing the build geometry with the scan.
 
-Se trabaja con tres vistas simultáneas: **el objeto 3D**, **el corte CT del plano seleccionado** y **los puntos de una capa del log**. Dos cortes reconocibles definen la numeración; una tercera capa permite revisar el ajuste.
+Three views remain visible together: **the 3D object**, **the CT slice at the selected plane** and **the laser points from a chosen log layer**. Two recognisable slices define the layer numbering; a third layer provides a separate visual check.
 
-![Tres vistas y comprobación de una capa con datos reales](docs/images/workflow-check.png)
+![Three simultaneous views and a layer comparison using real data](docs/images/workflow-check.png)
 
-<sub>Captura de la aplicación en Linux con datos reales. El flujo es el mismo en Windows. Las rutas personales se han sustituido por rutas de ejemplo; la correspondencia física se comprueba visualmente.</sub>
+<sub>Application running on Linux with a real specimen. The Windows workflow is the same. Personal paths have been replaced with example paths; physical correspondence is checked visually by the user.</sub>
 
-## Cinco pasos, de principio a fin
+## Five steps, from start to finish
 
-| Paso | Qué haces | Qué obtienes |
+| Step | What you do | What you get |
 |:--:|---|---|
-| **1 · Cargar CT** | Abres el proyecto `.vgl` y eliges el volumen de la muestra. | Un objeto 3D navegable y sus dimensiones físicas. |
-| **2 · Logs y muestra** | Seleccionas los logs, el total de capas y la región de la muestra en la máquina. | La reconstrucción de puntos por capa, limitada a esa muestra. |
-| **3 · Referencias** | Buscas dos cortes reconocibles, asignas sus números de capa y aplicas la numeración. | El origen, el sentido y el espaciado regular entre capas. |
-| **4 · Comprobar** | Seleccionas otra capa y comparas el corte calculado con sus puntos del log. | Una comprobación visual independiente de las dos referencias. |
-| **5 · Exportar** | Revisas las referencias, eliges la carpeta y exportas. | PNG, TIFF de 16 bits, correspondencias y metadatos. |
+| **1 · Load CT** | Open the `.vgl` project and select the specimen volume. | An interactive 3D object and its physical dimensions. |
+| **2 · Logs and specimen** | Choose the logs, total layer count and specimen region in machine coordinates. | Layer-by-layer laser points filtered to that specimen. |
+| **3 · References** | Find two recognisable CT slices, assign their log layer numbers and apply the numbering. | The Z offset, build direction and regular layer spacing. |
+| **4 · Check** | Select another layer and compare its calculated CT slice with its log points. | A visual check using a layer outside the two calibration references. |
+| **5 · Export** | Review the references, choose the destination and export. | PNG images, 16-bit TIFFs, a layer-to-Z table and metadata. |
 
-Puedes usar **Anterior / Siguiente** o ir directamente a un paso. Volver atrás conserva la calibración. El progreso y **Cancelar** siempre están visibles.
+Use **Previous / Next** or select a step directly. Going back preserves the calibration. Progress and **Cancel** remain visible throughout.
 
 <details>
-<summary><strong>Ver las pantallas de logs, referencias y exportación</strong></summary>
+<summary><strong>View the logs, references and export screens</strong></summary>
 
-### Seleccionar la muestra en los logs
+### Select the specimen region in the logs
 
-![Zona de la muestra y generación de figuras](docs/images/workflow-logs.png)
+![Specimen region and batch laser-point figures](docs/images/workflow-logs.png)
 
-### Identificar las dos referencias
+### Identify two reference slices
 
-![Calibración usando dos cortes reconocibles](docs/images/workflow-references.png)
+![Layer calibration using two recognisable slices](docs/images/workflow-references.png)
 
-### Revisar y exportar
+### Review and export
 
-![Resumen de referencias y opciones de exportación](docs/images/workflow-export.png)
+![Reference summary and export settings](docs/images/workflow-export.png)
 
 </details>
 
-## Instalar en Windows
+## Install on Windows
 
-**Windows 10/11 de 64 bits. No hace falta instalar Python ni VGSTUDIO MAX.**
+**64-bit Windows 10/11. No separate Python or VGSTUDIO MAX installation is required.**
 
-1. Abre [la última versión](https://github.com/ScimonCFD/ct-layer-exporter/releases/latest).
-2. Descarga `CT-Layer-Exporter-1.0.0-Windows-x64-Setup.exe`.
-3. Ejecuta el instalador y abre **CT Layer Exporter** desde el menú Inicio.
+1. Open the [latest release](https://github.com/ScimonCFD/ct-layer-exporter/releases/latest).
+2. Download `CT-Layer-Exporter-1.0.0-Windows-x64-Setup.exe`.
+3. Run the installer and open **CT Layer Exporter** from the Start menu.
 
-La instalación es por usuario y permite crear un acceso directo en el escritorio. También hay una edición **Portable.zip**: descomprímela por completo y abre `CTLayerExporter.exe`.
+Installation is per user, with an optional desktop shortcut. A **Portable.zip** edition is also available: extract the entire archive and open `CTLayerExporter.exe`.
 
-El programa empieza sin ningún CT precargado. Cada usuario aporta sus archivos. El instalador no incluye escaneos, logs ni configuraciones de la muestra. Los resultados de la edición instalada se guardan por defecto en `%USERPROFILE%\CT Layer Exporter\ct_export`; puedes elegir otra carpeta desde el paso 5.
+The application starts without a preloaded CT. Users supply their own files; scans, logs and specimen configurations are not bundled. The installed edition saves results to `%USERPROFILE%\CT Layer Exporter\ct_export` by default. Choose another destination in step 5 if required.
 
-Consulta [la guía de Windows](docs/windows.md) para compilar el instalador, verificar su checksum o localizar sus archivos.
+See the [Windows guide](docs/windows.md) for build instructions, checksum verification and file locations.
 
-## Lo que puedes hacer
+## What you can do
 
-- **Explorar en 3D:** arrastra desde cualquier parte del visor para girar; usa la rueda para acercar o alejar.
-- **Elegir un corte:** escribe una Z en milímetros, mueve la barra o pulsa **Z mín / Z máx**. El plano y el CT se actualizan juntos.
-- **Comparar con la impresión:** cambia la capa del log sin mover la Z mientras buscas una referencia. En el paso 4, la capa a comprobar actualiza tanto el corte calculado como el log.
-- **Generar todas las figuras de pulsos:** un PNG por capa con la misma escala, además de un índice CSV y sus fuentes.
-- **Ajustar la visualización:** cambia el contraste sin modificar las intensidades de los TIFF exportados.
-- **Retomar el trabajo:** guarda y carga la configuración de la muestra.
-- **Cambiar de idioma:** español, inglés o italiano, sin perder la Z ni las referencias. La preferencia se recuerda.
+- **Explore in 3D:** drag anywhere in the viewer to rotate; use the mouse wheel to zoom.
+- **Choose a slice:** enter Z in millimetres, move the slider or click **Min Z / Max Z**. The plane and CT slice update together.
+- **Compare with the build:** change the log layer without moving CT Z while finding references. In step 4, the layer selector updates both the calculated CT slice and the log.
+- **Generate all laser-point figures:** export one PNG per layer at a consistent scale, together with a CSV index and source metadata.
+- **Adjust the display:** change the visible contrast without changing the sampled intensities in exported TIFFs.
+- **Resume your work:** save and load the specimen configuration.
+- **Switch language:** English, Spanish or Italian, without losing Z or references. The application remembers the preference. Select **English** in the top-right language selector when first opening the application.
 
-## Cómo se sitúan las capas
+## How layers are positioned
 
-Si identificas la capa `A` en `Z_A` y la capa `B` en `Z_B`, el programa calcula:
+If layer `A` is identified at `Z_A` and layer `B` at `Z_B`, the application calculates:
 
 ```text
-paso = (Z_B − Z_A) / (B − A)
-Z(capa) = Z_A + (capa − A) × paso
+spacing = (Z_B − Z_A) / (B − A)
+Z(layer) = Z_A + (layer − A) × spacing
 ```
 
-**«Referencia 1» es la primera referencia guardada; no significa capa 1.** El número real se indica en **«Este corte corresponde a la capa»**.
+**‘Reference 1’ means the first saved reference, not layer 1.** Enter the actual layer number under **‘This slice corresponds to layer’**.
 
-Por ejemplo, identificar las capas **101 a 0,35 mm** y **766 a 20,10 mm** produce un paso de aproximadamente **29,699 µm**. Las posiciones anteriores y posteriores se extrapolan con ese mismo paso. Si una capa queda fuera del CT, se registra en el CSV sin fabricar una imagen vacía ni renumerar las demás.
+For example, identifying layer **101 at 0.35 mm** and layer **766 at 20.10 mm** gives a spacing of approximately **29.699 µm**. Earlier and later positions are extrapolated using the same spacing. A layer outside the CT is recorded in the CSV without an image; the remaining layers are not renumbered.
 
-También puedes usar el modo geométrico por extensión o un espesor esperado. Estos modos distribuyen las capas según una suposición; no identifican por sí solos las capas físicas.
+You can also distribute layers across the CT extent or use an expected layer height. These modes apply a geometric assumption; they do not identify physical layers automatically.
 
-## Tus archivos de entrada
+## Input files
 
-| Fuente | Formato admitido |
+| Source | Supported format |
 |---|---|
-| **CT** | Proyecto VGL con volumen completo UInt16, cortes XY gzip, paso uniforme y transformación de escena. Conserva su carpeta `[vg-data]`. |
-| **Logs** | TSV `Packet data for layer N, laser 4.txt`, con `Demand X`, `Demand Y` y `Demand laser power (mean)`. |
-| **Configuración** | JSON guardado por la herramienta; incluye rutas, ROI y referencias. |
+| **CT** | VGL project containing a full UInt16 volume, complete XY gzip slices, uniform spacing and a scene transformation. Keep its `[vg-data]` directory alongside the project. |
+| **Logs** | TSV files named `Packet data for layer N, laser 4.txt`, with `Demand X`, `Demand Y` and `Demand laser power (mean)` columns. |
+| **Configuration** | JSON saved by the application, including paths, the ROI and references. |
 
-El lector **no es un importador universal de VGL**: no interpreta máscaras de análisis, rejillas nativas oblicuas ni todos los formatos de volumen. Los objetos incompatibles se omiten con una explicación. Consulta [los formatos y límites](docs/manual.es.md#formatos-admitidos).
+This is **not a universal VGL importer**: analysis masks, oblique native grids and other volume encodings are not supported. Incompatible objects are skipped with an explanation. See [supported formats and limitations](docs/manual.md#supported-formats-and-limitations).
 
-### Una ROI para la muestra, no para toda la plataforma
+### Select the specimen ROI
 
-Los puntos del tercer panel se filtran por un rectángulo en **coordenadas de máquina**, independiente de las coordenadas del CT. Los valores iniciales de esta investigación son X `[-42.2, -26.7]`, Y `[39, 46]` mm. **Revísalos para cada muestra**: el programa no deduce la ROI automáticamente del escaneo.
+The third panel filters points using a rectangular region in **machine coordinates**, independently of the CT coordinate system. The initial values used for this specimen are X `[-42.2, -26.7]` and Y `[39, 46]` mm. **Review these for each specimen**: the application does not infer the ROI from the scan.
 
-Aquí «pulsos» designa las posiciones demandadas con potencia registrada mayor que cero. Son datos del log, no una medición del material consolidado. La calibración de Z no registra automáticamente X/Y; una superposición requiere una transformación CT → máquina adecuada.
+Here, ‘pulses’ refers to demanded laser positions with recorded power greater than zero. These are log samples, not measurements of consolidated material. Z calibration does not register X/Y automatically; an overlay requires a suitable CT-to-machine transformation.
 
-## Qué se guarda
+## Exported files
 
 ```text
-capas_<fecha>/
-├── PNG/                     Cortes visibles con el contraste elegido
-├── TIFF16/                  Intensidades remuestreadas de 16 bits
-├── comparaciones/           CT + puntos + superposición, si hay log y se solicita
-├── configuracion.json       Fuentes, geometría y referencias
-├── correspondencias.csv     Número de capa → Z, archivos y estado
-└── estado.json              Resultado completo, cancelado o fallido
+capas_<timestamp>/
+├── PNG/                     Display slices using the selected contrast
+├── TIFF16/                  Resampled 16-bit intensities
+├── comparaciones/           CT + points + overlay, when requested and a log is available
+├── configuracion.json       Sources, geometry and references
+├── correspondencias.csv     Layer number → Z, output paths and status
+└── estado.json              Complete, cancelled or failed export status
 ```
 
-La generación de puntos crea una carpeta `pulsos_<fecha>/` con figuras, metadatos JSON por capa, `layers.csv` y `settings.json`. Los logs ausentes y las zonas sin pulsos tienen estados distintos. Cancelar conserva lo que ya se ha escrito.
+These output names are retained for compatibility with existing exports. Laser-point generation creates a `pulsos_<timestamp>/` directory containing figures, per-layer JSON metadata, `layers.csv` and `settings.json`. Missing logs and regions with no laser points have distinct statuses. Cancelling preserves completed outputs.
 
-## Ejecutar desde el código
+## Run from source
 
-Se recomienda **Python 3.11 de 64 bits** y una sesión gráfica.
+**64-bit Python 3.11** and a graphical desktop session are recommended.
 
 ```bash
 git clone https://github.com/ScimonCFD/ct-layer-exporter.git
@@ -139,7 +139,7 @@ cd ct-layer-exporter
 python -m venv .venv
 ```
 
-Activa el entorno:
+Activate the environment:
 
 ```bash
 # Linux / macOS
@@ -151,21 +151,21 @@ source .venv/bin/activate
 .\.venv\Scripts\Activate.ps1
 ```
 
-Después:
+Then:
 
 ```bash
 python -m pip install -r requirements.txt
 python app.py
 ```
 
-El instalador de Windows usa `launcher.py`, que prepara carpetas de usuario escribibles. Para desarrollo puedes abrir `app.py` directamente. Las rutas y las opciones de caché se detallan en el [manual](docs/manual.es.md#configuración-local-opcional).
+The Windows installer uses `launcher.py` to prepare writable user directories. During development, open `app.py` directly. See [local configuration](docs/manual.md#local-configuration) for workspace and cache options.
 
-## Desarrollo y pruebas
+## Development and tests
 
 ```bash
 python -m unittest discover -s tests -p 'test_*.py'
 ```
 
-Las pruebas cubren remuestreo CT, calibración, transformaciones, filtrado de logs, exportación parcial, navegación del flujo y cambio de idioma. El flujo de [GitHub Actions](https://github.com/ScimonCFD/ct-layer-exporter/actions/workflows/windows.yml) ejecuta las pruebas en Windows, empaqueta la aplicación y comprueba tanto el ejecutable portátil como la instalación y desinstalación.
+Tests cover CT resampling, calibration, coordinate transformations, log filtering, partial exports, workflow navigation and language switching. The [GitHub Actions workflow](https://github.com/ScimonCFD/ct-layer-exporter/actions/workflows/windows.yml) runs the tests on Windows, packages the application and checks both the portable executable and installation and uninstallation.
 
-**Construcción de Windows:** [guía de empaquetado](docs/windows.md) · **Uso detallado:** [manual en español](docs/manual.es.md)
+**Windows builds:** [packaging guide](docs/windows.md) · **Detailed usage:** [user manual](docs/manual.md)
