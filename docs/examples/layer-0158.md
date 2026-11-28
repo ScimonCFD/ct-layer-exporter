@@ -41,6 +41,20 @@ Z(158) = 0.35 + (158 − 101) × (20.10 − 0.35) / (766 − 101)
 
 The shapes and dimensions can be inspected side by side. The figure does **not** establish a registered geometric match, manufacturing accuracy or independently verified physical layer identity. CT scene coordinates and machine coordinates remain separate.
 
+## Refining the correspondence
+
+This is an initial, approximate calibration, and the layer 158 example still shows visible differences. A saved layer number identifies the position predicted by the user's references; it does not confirm that the physical CT slice has been identified correctly.
+
+To refine the mapping:
+
+1. Return to step 3 and inspect each reference using a distinctive feature. Adjust its CT Z position and save the correct log layer number.
+2. Prefer references separated in height, with features that can be recognised reliably. Apply the numbering again after updating both references.
+3. Check several additional layers across the build height, including layers that were not used for calibration. Re-export after reviewing the revised mapping.
+
+Refining the references changes the fitted Z offset and spacing and may improve correspondence. It does not automatically correct X/Y alignment or dimensional differences. If discrepancies remain, check that the CT and ROI represent the same specimen, then review orientation, X/Y registration and CT voxel spacing. The log records demanded laser positions, whereas the CT observes the manufactured material; their outlines need not be identical.
+
+The published figure preserves the original export and calibration so that these differences remain visible. It has not been adjusted to imply a closer match.
+
 ## Provenance without personal paths
 
 [The accompanying JSON](../images/layer-0158-comparison.json) records the layer, Z, references, ROI, point count, image dimensions and SHA-256 digests of the original CT PNG, log and export configuration. Personal source paths are omitted. Raw logs, TIFFs, the full CT volume and the user's complete configuration are not published with this example.

@@ -37,6 +37,8 @@ The comparison below uses **layer 158 from an actual user export**, with the use
 
 ![Layer 158: original machine-log laser positions compared with the CT PNG exported by this tool](docs/images/layer-0158-comparison.png)
 
+> **Reference selection affects the result.** This example shows an initial, approximate calibration; layer 158 still differs visibly from the log geometry. The calculated slice positions depend on how accurately the user identifies the two reference layers in the CT. Refine their Z positions in step 3, apply the numbering again and check several other layers before re-exporting. This may improve layer correspondence, but does not guarantee identical outlines: specimen selection, the log ROI, X/Y registration and CT dimensional calibration may also need checking. Recorded laser positions and the scanned manufactured surface are different observations.
+
 | Saved analysis parameter | Value |
 |---|---|
 | Calibration references | Layer **101 → Z 0.35 mm**; layer **766 → Z 20.10 mm** |
