@@ -74,12 +74,14 @@ Aquí «pulsos» designa las muestras de `Demand X/Y` con `Demand laser power (m
 
 ## Correspondencia con las capas
 
+En el modo geométrico sin referencias:
+
 ```text
 Z_CT = Z_inicio_CT + sentido × (capa − 1) × paso_elegido
 XY_máquina = rotación(XY_CT) + traslación
 ```
 
-La capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. La vista previa permite inspeccionar cualquier capa entre 1 y N.
+En este modo, la capa 1 se coloca en el primer plano del volumen CT (o en el último si el sentido es −Z). Con dos referencias se usa el ajuste lineal descrito arriba; la capa 1 puede quedar fuera del CT. Se usan los límites de los centros de vóxel, no una detección del primer material fabricado. La vista previa permite inspeccionar cualquier capa entre 1 y N.
 
 El panel muestra la **extensión Z del CT**, el **número total de capas**, la **altura por capa calculada** y la **altura esperada** introducida por el usuario. Para N capas con sus centros en ambos extremos, el paso calculado es `extensión Z / (N − 1)`.
 
