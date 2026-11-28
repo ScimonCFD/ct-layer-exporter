@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ScimonCFD/ct-layer-exporter/actions/workflows/windows.yml"><img alt="Windows build" src="https://github.com/ScimonCFD/ct-layer-exporter/actions/workflows/windows.yml/badge.svg"></a>
+  <a href="https://github.com/ScimonCFD/ct-layer-exporter/actions/workflows/windows.yml"><img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078D4"></a>
   <img alt="Python 3.11" src="https://img.shields.io/badge/Python-3.11-3776AB?logo=python&amp;logoColor=white">
   <img alt="Desktop GUI" src="https://img.shields.io/badge/Desktop-PySide6-41CD52">
   <img alt="Languages" src="https://img.shields.io/badge/Idiomas-ES%20%C2%B7%20EN%20%C2%B7%20IT-168c94">

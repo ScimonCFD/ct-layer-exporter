@@ -1,3 +1,5 @@
+[← Volver al README](../README.md)
+
 # CT Layer Exporter
 
 Aplicación de escritorio para visualizar un volumen CT, extraer cortes por capa de fabricación y comparar su geometría con las posiciones demandadas registradas por la máquina LPBF.
