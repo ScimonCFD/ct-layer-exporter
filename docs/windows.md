@@ -77,3 +77,5 @@ El informe debe contener `"status": "ok"`. Se usan datos sintéticos y no se exp
 
 - [PyInstaller: archivos de especificación y recursos incluidos](https://pyinstaller.org/en/stable/spec-files.html).
 - [Inno Setup: instalación por usuario con `PrivilegesRequired=lowest`](https://jrsoftware.org/is6help/topic_setup_privilegesrequired.htm).
+
+Para publicar los archivos de una ejecución ya validada, prepara una Release en borrador con etiqueta `v<version>` y ejecuta **Publish tested Windows installer** indicando el ID de la ejecución de construcción. Este segundo flujo descarga el artefacto, verifica sus checksums, adjunta los tres archivos a la Release y la publica.

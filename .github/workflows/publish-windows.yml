@@ -1,0 +1,47 @@
+name: Publish tested Windows installer
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Windows installer workflow run ID
+        required: true
+        type: string
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v5
+        with:
+          name: CT-Layer-Exporter-Windows-x64
+          path: installer-assets
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ inputs.run_id }}
+      - name: Verify checksums and publish prepared release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = (Get-Content version.py -Raw) -replace "(?s).*'([^']+)'.*", '$1'
+          $version = $version.Trim()
+          $tag = "v$version"
+          $checksums = Get-Content installer-assets/SHA256SUMS.txt
+          foreach ($line in $checksums) {
+            if ($line -notmatch '^([0-9a-f]{64})  (.+)$') { throw 'Invalid checksum entry' }
+            $expected = $Matches[1]
+            $name = $Matches[2]
+            if ([IO.Path]::GetFileName($name) -ne $name) { throw 'Invalid asset name' }
+            $actual = (Get-FileHash (Join-Path installer-assets $name) -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $expected) { throw "Checksum mismatch: $name" }
+          }
+          $installer = Get-Item "installer-assets/CT-Layer-Exporter-$version-Windows-x64-Setup.exe"
+          $portable = Get-Item "installer-assets/CT-Layer-Exporter-$version-Windows-x64-Portable.zip"
+          $files = @($installer.FullName, $portable.FullName, (Resolve-Path installer-assets/SHA256SUMS.txt).Path)
+          gh release upload $tag @files --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Release upload failed' }
+          gh release edit $tag --draft=false --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE -ne 0) { throw 'Release publication failed' }
