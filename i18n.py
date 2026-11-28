@@ -3,6 +3,7 @@ import json
 import os
 import re
 from pathlib import Path
+from runtime_paths import workspace_root
 
 CATALOG=json.loads(Path(__file__).with_name('translations.json').read_text())
 LANGUAGES={'es':'Español','en':'English','it':'Italiano'}
@@ -57,7 +58,7 @@ def translate(text,language=None,_depth=0):
 
 
 def preferences_path():
-    return Path(os.environ.get('CT_EXPORT_UI_PREFERENCES',str(Path(os.environ.get('CT_EXPORT_WORKSPACE',Path.cwd()))/'ct_export/ui_preferences.json')))
+    return Path(os.environ.get('CT_EXPORT_UI_PREFERENCES',str(workspace_root()/'ct_export/ui_preferences.json')))
 
 
 def load_language():

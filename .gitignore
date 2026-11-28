@@ -22,3 +22,9 @@ gui_cache/
 gui_config.json
 exportacion_gui/
 ct_export/
+
+# Distribution builds
+build/
+dist/
+*.egg-info/
+!docs/images/*.png

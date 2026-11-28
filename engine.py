@@ -19,9 +19,10 @@ import tifffile
 from PIL import Image
 from scipy.ndimage import map_coordinates
 from i18n import translate
+from runtime_paths import workspace_root, default_cache
 
-ROOT = Path(os.environ.get('CT_EXPORT_WORKSPACE', Path.cwd())).resolve()
-CACHE = Path(os.environ.get('CT_EXPORT_CACHE', Path(tempfile.gettempdir()) / ('ct_layer_exporter_%d' % os.getuid())))
+ROOT = workspace_root()
+CACHE = Path(os.environ.get('CT_EXPORT_CACHE', default_cache()))
 
 
 def val(obj, name, default=''):
