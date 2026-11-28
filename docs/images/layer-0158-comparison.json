@@ -1,0 +1,47 @@
+{
+  "layer": 158,
+  "ct_scene_z_mm": 2.0428571428571427,
+  "regular_spacing_mm": 0.029699248120300753,
+  "reference_pairs": [
+    {
+      "layer": 101,
+      "z_mm": 0.35
+    },
+    {
+      "layer": 766,
+      "z_mm": 20.1
+    }
+  ],
+  "specimen_roi_machine_mm": [
+    -42.2,
+    -26.7,
+    39.0,
+    46.0
+  ],
+  "laser_on_point_count": 15436,
+  "point_filter": "Demand laser power (mean) > 0; Demand X/Y within the saved specimen ROI",
+  "source_export": "capas_20261128_000304_444835",
+  "source_ct_png": "PNG/capa_0158.png",
+  "source_log": "Packet data for layer 158, laser 4.txt",
+  "source_ct_png_sha256": "4cd7d14c7c69a00fbd494442cd7117fede89dcc37498319f9b4f8669a99ae196",
+  "source_log_sha256": "76d5f196793bc0a37be330c9db9a46d9eb1af7310aebf3718e0b59c913b05468",
+  "export_configuration_sha256": "85b4eca7434c2311ded1745a948fae9aea121dcfdb2d1aad7c15ff06cb6544ef",
+  "ct_png_shape_pixels": [
+    455,
+    1207
+  ],
+  "ct_pixel_spacing_mm": 0.015913,
+  "ct_pixel_edge_extent_mm": [
+    -0.8063323850505917,
+    18.400658614949407,
+    -3.502366259863063,
+    3.7380487401369367
+  ],
+  "display_black": 2700.0,
+  "display_white": 8000.0,
+  "display_scale": "Equal millimetre scale, independently centred in each coordinate frame",
+  "ct_image_processing": "None; existing 8-bit export PNG displayed directly",
+  "xy_registration_applied": false,
+  "mapping_status": "MAPPING_NOT_VALIDATED",
+  "interpretation": "Visual comparison only; not an independently validated layer match or geometric registration."
+}

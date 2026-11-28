@@ -31,6 +31,25 @@ Three views remain visible together: **the 3D object**, **the CT slice at the se
 
 <sub>Application running on Linux with a real specimen. The Windows workflow is the same. Personal paths have been replaced with example paths; physical correspondence is checked visually by the user.</sub>
 
+## Example from a completed export
+
+The comparison below uses **layer 158 from an actual user export**, with the user's saved two-reference calibration. The CT panel displays the existing exported PNG; the laser positions were reconstructed directly from that layer's original machine log using the saved specimen ROI.
+
+![Layer 158: original machine-log laser positions compared with the CT PNG exported by this tool](docs/images/layer-0158-comparison.png)
+
+| Saved analysis parameter | Value |
+|---|---|
+| Calibration references | Layer **101 → Z 0.35 mm**; layer **766 → Z 20.10 mm** |
+| Example layer | **158**, distinct from both references |
+| Calculated CT position | **Z = 2.042857 mm** |
+| Regular layer spacing | **29.699 µm** |
+| Specimen ROI in machine coordinates | X **−42.2 to −26.7 mm**; Y **39 to 46 mm** |
+| Laser-on log positions within the ROI | **15,436** |
+
+Both panels use the same display scale in millimetres, with their own coordinate origins. **No X/Y registration, mirroring or overlay has been applied**, and the CT pixels and contrast have not been altered. This is a visual comparison, not an automatically validated physical match.
+
+[Example provenance and reproduction instructions](docs/examples/layer-0158.md) · [Figure metadata and source checksums](docs/images/layer-0158-comparison.json)
+
 ## Five steps, from start to finish
 
 | Step | What you do | What you get |
