@@ -131,9 +131,10 @@ class LayerRangeGuiTests(unittest.TestCase):
         from PySide6.QtCore import Qt
         w=self.window
         with patch.object(w.viewer,'set_cut') as plane:
+            previous_z=w.manual_z
             w.slice_z.setFocus();w.slice_z.selectAll()
             QTest.keyClicks(w.slice_z,'1.234567')
-            self.assertIsNone(w.manual_z)
+            self.assertEqual(w.manual_z,previous_z)
             QTest.mouseClick(w.go_z,Qt.LeftButton)
             settings,layer=plane.call_args.args
             self.assertAlmostEqual(settings.z(layer),1.234567)
@@ -147,6 +148,8 @@ class LayerRangeGuiTests(unittest.TestCase):
             log=Path(tmp)/'Packet data for layer 158, laser 4.txt'
             log.write_text('Demand X\tDemand Y\tDemand laser power (mean)\n-40\t42\t100\n0\t0\t100\n')
             w.logs.setText(tmp);w.pulse_layer.setValue(158)
+            for field,value in zip(w.pulse_roi_fields,[-42.2,-26.7,39,46]):field.setValue(value)
+            w.confirm_roi()
             with patch.object(w,'error') as errors:
                 for _ in range(1000):
                     QTest.qWait(10);time.sleep(.005)
@@ -158,6 +161,54 @@ class LayerRangeGuiTests(unittest.TestCase):
             self.assertEqual(w.preview_layer.value(),1)
             self.assertEqual(w.two_panels.count(),3)
             self.assertFalse(w.pulse_image.pixmap().isNull())
+
+    def test_pulses_require_explicit_roi_and_edits_invalidate_confirmation(self):
+        w=self.window
+        self.assertFalse(w.roi_confirmed())
+        with self.assertRaisesRegex(ValueError,'ROI pendiente'):w.get_pulse_settings()
+        with patch.object(w,'run_job') as worker:
+            w.request_pulses()
+        worker.assert_not_called()
+        self.assertIn('ROI pendiente',w.pulse_image.text())
+        for field,value in zip(w.pulse_roi_fields,[10,20,30,40]):field.setValue(value)
+        w.confirm_roi();w.pulse_timer.stop()
+        self.assertTrue(w.roi_confirmed())
+        w.pulse_roi_fields[0].setValue(11)
+        self.assertFalse(w.roi_confirmed())
+        w.confirm_roi();w.pulse_timer.stop()
+        w.logs.setText('/tmp/another-build')
+        self.assertFalse(w.roi_confirmed())
+
+    def test_switching_object_invalidates_roi_even_if_native_cache_is_shared(self):
+        w=self.window
+        for field,value in zip(w.pulse_roi_fields,[10,20,30,40]):field.setValue(value)
+        w.confirm_roi();w.pulse_timer.stop()
+        self.assertTrue(w.roi_confirmed())
+        v=w.volumes[0];matrix=np.array(v.matrix).reshape(4,4);matrix[3,2]=20
+        w.volumes=[Volume(self.path,'Translated',v.grid,v.spacing,matrix.ravel().tolist(),[],v.signature)]
+        w.object_changed()
+        self.assertFalse(w.roi_confirmed())
+        self.assertIsNone(w.pulse_result)
+
+    def test_confirmed_roi_configuration_restores_only_for_matching_object(self):
+        w=self.window
+        for field,value in zip(w.pulse_roi_fields,[10,20,30,40]):field.setValue(value)
+        w.confirm_roi();w.pulse_timer.stop()
+        with tempfile.TemporaryDirectory() as tmp:
+            path=Path(tmp)/'config.json'
+            with patch('app.QFileDialog.getSaveFileName',return_value=(str(path),'')):
+                w.save_settings()
+            cfg=json.loads(path.read_text());self.assertIsNotNone(cfg['roi_context'])
+            v=w.volumes[0]
+            def run(fn,done):done(fn(lambda text:None,lambda:False))
+            with patch('app.QTimer.singleShot'),patch.object(w,'run_job',side_effect=run),patch('app.read_project',return_value=([v],[])):
+                w.apply_configuration(path)
+            self.assertTrue(w.roi_confirmed())
+            # A saved ROI without an object binding (older configurations) is a suggestion only.
+            cfg.pop('roi_context');path.write_text(json.dumps(cfg))
+            with patch('app.QTimer.singleShot'),patch.object(w,'run_job',side_effect=run),patch('app.read_project',return_value=([v],[])):
+                w.apply_configuration(path)
+            self.assertFalse(w.roi_confirmed())
 
     def test_workflow_navigation_preserves_calibration_and_summarizes_export(self):
         w=self.window
@@ -200,6 +251,51 @@ class LayerRangeGuiTests(unittest.TestCase):
         w.object_changed()
         self.assertEqual(w.references,[])
         self.assertEqual(w.get_settings().step_mode,'domain')
+
+    def test_new_oblique_volume_starts_at_centre_without_moving_layer_origin(self):
+        w=self.window
+        angle=np.pi/4;c,s=np.cos(angle),np.sin(angle)
+        matrix=np.eye(4);matrix[1:3,1:3]=[[c,-s],[s,c]];matrix[2,3]=10
+        w.volumes=[Volume(self.path,'Oblique',[5]*3,[1]*3,matrix.T.ravel().tolist(),[],'oblique')]
+        w.object_changed()
+        settings,layer=w.current_cut()
+        self.assertAlmostEqual(settings.z(layer),10)
+        self.assertAlmostEqual(w.get_settings().z(1),10-4/np.sqrt(2))
+        w.preview_layer.setValue(101)
+        self.assertIsNone(w.manual_z)
+        settings,layer=w.current_cut()
+        self.assertAlmostEqual(settings.z(layer),w.get_settings().z(101))
+
+    def test_initial_mesh_adapts_display_and_manual_rebuild_preserves_it(self):
+        w=self.window
+        data=np.full((5,5,5),5900,dtype=np.uint16);data[1:4,1:4,1:4]=13000
+        def run(fn,done):done(fn(lambda text:None,lambda:False))
+        with patch.object(w,'run_job',side_effect=run),patch('app.load_volume',return_value=data),patch.object(w,'update_cut_plane'),patch.object(w,'request_pulses'):
+            w.build_3d()
+            self.assertTrue(w.viewer.ready)
+            self.assertGreater(w.mesh_threshold.value(),5900)
+            self.assertEqual((w.fields['black'].value(),w.fields['white'].value()),(5900,13000))
+            w.mesh_threshold.setValue(10000);w.fields['black'].setValue(6000)
+            w.build_3d()
+            self.assertEqual(w.mesh_threshold.value(),10000)
+            self.assertEqual(w.fields['black'].value(),6000)
+
+    def test_initial_mesh_preserves_contrast_from_loaded_configuration(self):
+        w=self.window;w.preserve_loaded_contrast=True
+        w.fields['black'].setValue(5000);w.fields['white'].setValue(15000)
+        data=np.full((5,5,5),5900,dtype=np.uint16);data[1:4,1:4,1:4]=13000
+        with patch.object(w,'run_job',side_effect=lambda fn,done:done(fn(lambda text:None,lambda:False))),patch('app.load_volume',return_value=data),patch.object(w,'update_cut_plane'),patch.object(w,'request_pulses'):
+            w.build_3d()
+        self.assertEqual((w.fields['black'].value(),w.fields['white'].value()),(5000,15000))
+
+    def test_mesh_result_for_previous_object_is_discarded(self):
+        w=self.window;callbacks=[]
+        with patch.object(w,'run_job',side_effect=lambda fn,done:callbacks.append(done)):
+            w.build_3d()
+        w.volumes=[Volume(self.path,'Other',[5]*3,[1]*3,np.eye(4).ravel().tolist(),[],'other')]
+        with patch.object(w.viewer,'set_mesh') as mesh:
+            callbacks[0]((None,None))
+        mesh.assert_not_called()
 
     def test_two_reference_configuration_round_trip(self):
         w=self.window

@@ -2,10 +2,36 @@ import unittest
 import os
 import numpy as np
 from engine import Volume
-from viewer import surface_mesh, VolumeViewer
+from viewer import surface_mesh, VolumeViewer, initial_display
 
 
 class SurfaceTests(unittest.TestCase):
+    def test_initial_display_adapts_to_high_background_and_preserves_data(self):
+        data=np.full((17,17,17),5900,dtype=np.uint16)
+        data[4:13,4:13,4:13]=13000
+        data[0,0,0]=800  # A dark outlier must not select the background surface.
+        original=data.copy()
+        threshold,black,white=initial_display(data)
+        self.assertGreater(threshold,5900)
+        self.assertLess(threshold,13000)
+        self.assertEqual((black,white),(5900,13000))
+        np.testing.assert_array_equal(data,original)
+        volume=Volume('synthetic','block',[17]*3,[1]*3,np.eye(4).ravel().tolist(),[],'test')
+        vertices,faces,_=surface_mesh(data,volume,threshold)
+        self.assertGreater(len(faces),100)
+        np.testing.assert_allclose((vertices.min(0)+vertices.max(0))/2,0,atol=.01)
+
+    def test_initial_display_supports_different_intensity_scales(self):
+        for background,material in [(0,1000),(2700,8000),(5900,13000)]:
+            data=np.full((9,9,9),background,dtype=np.uint16)
+            data[2:7,2:7,2:7]=material
+            threshold,black,white=initial_display(data)
+            self.assertTrue(background<threshold<material)
+            self.assertLess(black,white)
+
+    def test_initial_display_rejects_constant_volume(self):
+        with self.assertRaises(ValueError):initial_display(np.zeros((5,5,5),dtype=np.uint16))
+
     def test_mesh_uses_scene_transform_and_voxel_centers(self):
         z,y,x=np.indices((17,17,17))
         data=(1000*((x-8)**2+(y-8)**2+(z-8)**2<25)).astype(np.uint16)

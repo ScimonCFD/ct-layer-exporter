@@ -16,12 +16,13 @@ from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
     QSpinBox, QLabel, QMessageBox, QCheckBox, QGroupBox, QScrollArea, QSplitter, QTabWidget, QProgressBar, QSlider, QStackedWidget)
 
 from engine import (ROOT, CACHE, Settings, read_project, load_volume, sample, shots,
-                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy, with_references)
+                    comparison, export_series, visible, Cancelled, with_ct_origin, scene_z_range, height_summary, with_domain_step, with_volume_xy, with_references, specimen_settings)
 from PIL import Image
 import numpy as np
-from viewer import VolumeViewer, surface_mesh
+from viewer import VolumeViewer, surface_mesh, initial_display
 from calibration import CalibrationPanel
 from pulses import pulse_figure, export_pulse_figures
+from roi import log_overview, RoiDialog
 from i18n import LANGUAGES, load_language, save_language, set_language
 from localized_widgets import QLabel, QProgressBar, QFileDialog, QMessageBox, retranslate, install_qt_language
 
@@ -74,6 +75,10 @@ class Window(QWidget):
         self.restoring_config = False
         self.desired_volume = ''
         self.current_preset = None
+        self.display_pending = True
+        self.preserve_loaded_contrast = False
+        self.confirmed_roi_context = None
+        self.pending_roi_context = None
         self.hidden_settings = {}
         self.references=[]
         self.reference_volume=None
@@ -156,10 +161,13 @@ class Window(QWidget):
         self.logs=QLineEdit(str(ROOT/'raw data')); b=QPushButton('Elegir…');b.clicked.connect(self.browse_logs)
         row=QHBoxLayout();row.addWidget(self.logs);row.addWidget(b);form.addRow('Carpeta logs',row)
         self.pulse_roi_fields=[]
-        roi_note=QLabel('Zona de la muestra en los logs (coordenadas de máquina). Valor inicial del código existente; independiente de los límites X/Y del CT.');roi_note.setWordWrap(True);form.addRow(roi_note)
-        for label,value in zip(['Logs X mín (mm)','Logs X máx (mm)','Logs Y mín (mm)','Logs Y máx (mm)'],[-42.2,-26.7,39,46]):
+        roi_note=QLabel('ROI significa región de interés (Region of Interest): aquí es el rectángulo que delimita su muestra entre todos los puntos del log. Solo se usarán los puntos dentro del rectángulo. Se define con X mínima, X máxima, Y mínima e Y máxima, en coordenadas de la máquina; no son las coordenadas del CT. Cambiar de objeto o de carpeta de logs requiere confirmar la ROI de nuevo.');roi_note.setWordWrap(True);form.addRow(roi_note)
+        self.choose_roi_btn=QPushButton('Elegir ROI en la vista completa del log…');self.choose_roi_btn.clicked.connect(self.choose_roi);form.addRow(self.choose_roi_btn)
+        for label,value in zip(['Logs X mín (mm)','Logs X máx (mm)','Logs Y mín (mm)','Logs Y máx (mm)'],[0,0,0,0]):
             field=QDoubleSpinBox();field.setDecimals(4);field.setRange(-100000,100000);field.setValue(value);field.setKeyboardTracking(False)
             self.pulse_roi_fields.append(field);form.addRow(label,field)
+        self.confirm_roi_btn=QPushButton('Confirmar ROI para este objeto');self.confirm_roi_btn.clicked.connect(self.confirm_roi);form.addRow(self.confirm_roi_btn)
+        self.roi_status=QLabel('ROI pendiente: seleccione la muestra antes de mostrar pulsos.');self.roi_status.setWordWrap(True);form.addRow(self.roi_status)
         self.pulse_export_btn=QPushButton('Generar figuras de todas las capas');self.pulse_export_btn.clicked.connect(self.export_pulses);form.addRow(self.pulse_export_btn)
         figbtn=QPushButton('Abrir figura existente de la capa');figbtn.clicked.connect(self.open_reference);form.addRow(figbtn)
         self.step_layouts[1].addWidget(logs_group)
@@ -209,19 +217,20 @@ class Window(QWidget):
         pr=QHBoxLayout();pr.addWidget(QLabel('Capa del log:'));self.pulse_layer=QSpinBox();self.pulse_layer.setRange(1,self.total_layers.value());pr.addWidget(self.pulse_layer);pl.addLayout(pr)
         self.pulse_title=QLabel('Pulsos reconstruidos desde los logs en la zona de la muestra.');self.pulse_title.setWordWrap(True);pl.addWidget(self.pulse_title)
         self.pulse_image=QLabel('Seleccione una capa y pulse «Mostrar pulsos».');self.pulse_image.setAlignment(Qt.AlignCenter);self.pulse_image.setMinimumSize(220,240);self.pulse_image.setStyleSheet('background:white;color:#222;');pl.addWidget(self.pulse_image,1)
+        self.pulse_image.setWordWrap(True)
         self.show_pulses_btn=QPushButton('Mostrar pulsos');self.show_pulses_btn.clicked.connect(self.request_pulses);pl.addWidget(self.show_pulses_btn)
         hint=QLabel('Cambiar esta capa conserva la Z del CT. Compare las formas antes de guardar una referencia. Las coordenadas CT y máquina pueden tener orientaciones distintas.');hint.setWordWrap(True);pl.addWidget(hint)
         self.two_panels.addWidget(pulse_panel);self.two_panels.setSizes([400,400,400]);vp.addWidget(self.two_panels,1)
         vp.addWidget(QLabel('Arrastre desde cualquier parte para girar · rueda: zoom · plano amarillo: corte seleccionado.'))
         self.tabs.addTab(viewer_page,'Objeto 3D · corte CT · pulsos')
         slices=QWidget();sl=QVBoxLayout(slices)
-        self.preview_kind=QComboBox();self.preview_kind.addItems(['CT, puntos y superposición','Solo CT']);self.preview_kind.currentIndexChanged.connect(self.render_preview);sl.addWidget(self.preview_kind)
+        self.preview_kind=QComboBox();self.preview_kind.addItems(['CT y pulsos: comparación visual','Solo CT']);self.preview_kind.currentIndexChanged.connect(self.render_preview);sl.addWidget(self.preview_kind)
         self.image=QLabel('Cargue un objeto y pulse «Vista previa».');self.image.setAlignment(Qt.AlignCenter);self.image.setMinimumSize(400,300);self.image.setStyleSheet('background:#20242a;color:#dbe2ec;');sl.addWidget(self.image,1)
         self.tabs.addTab(slices,'Corte y comparación')
         self.caption=QLabel('Los puntos son coordenadas demandadas registradas por la máquina; no son una medición del material fundido.');self.caption.setWordWrap(True);rl.addWidget(self.caption)
         export_group=QGroupBox('5 · Exportar resultados');export_layout=QVBoxLayout(export_group);export_layout.addWidget(self.export_summary)
         row=QHBoxLayout();self.output=QLineEdit(str(ROOT/'ct_export'/'exportacion_gui'));b=QPushButton('Elegir salida…');b.clicked.connect(self.browse_output);row.addWidget(self.output);row.addWidget(b);export_layout.addLayout(row)
-        self.comparisons=QCheckBox('Guardar CT + puntos + superposición para cada capa');self.comparisons.setChecked(True);export_layout.addWidget(self.comparisons)
+        self.comparisons=QCheckBox('Guardar comparación CT y pulsos para cada capa');self.comparisons.setChecked(True);export_layout.addWidget(self.comparisons)
         self.export_btn=QPushButton('Exportar capas');self.export_btn.clicked.connect(self.export);export_layout.addWidget(self.export_btn)
         self.open_btn=QPushButton('Abrir última exportación');self.open_btn.setEnabled(False);self.open_btn.clicked.connect(self.open_output);export_layout.addWidget(self.open_btn)
         self.step_layouts[4].addWidget(export_group)
@@ -240,6 +249,9 @@ class Window(QWidget):
         self.logs.textChanged.connect(self.request_pulses)
         for field in self.pulse_roi_fields:field.valueChanged.connect(self.request_pulses)
         for key in ['black','white']:self.fields[key].valueChanged.connect(self.update_cut_plane)
+        for field in self.pulse_roi_fields:field.valueChanged.connect(self.invalidate_roi)
+        self.logs.textChanged.connect(self.invalidate_roi)
+        self.project.textChanged.connect(self.invalidate_roi)
         for key in ['layer_step']:
             self.fields[key].valueChanged.connect(self.update_cut_plane)
         self.direction.currentIndexChanged.connect(self.update_cut_plane)
@@ -399,7 +411,7 @@ class Window(QWidget):
 
     def run_job(self,fn,done,with_counts=False):
         if self.worker is not None:return
-        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn,self.pulse_export_btn]:w.setEnabled(False)
+        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn,self.pulse_export_btn,self.choose_roi_btn]:w.setEnabled(False)
         self.cancel_btn.setEnabled(True)
         self.worker=Worker(fn,with_counts)
         self.worker.progress.connect(self.status.setText)
@@ -410,7 +422,7 @@ class Window(QWidget):
         self.worker.start()
 
     def finished(self):
-        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn,self.pulse_export_btn]:w.setEnabled(True)
+        for w in [self.load_btn,self.export_btn,self.preview_btn,self.save_cfg,self.load_cfg,self.mesh_btn,self.pulse_export_btn,self.choose_roi_btn]:w.setEnabled(True)
         self.cancel_btn.setEnabled(False)
         if self.export_running:
             if self.export_progress.maximum()==0:
@@ -441,9 +453,14 @@ class Window(QWidget):
                 self.desired_volume=''
             if not self.restoring_config:
                 for key in ['tx','ty','angle']:self.hidden_settings[key]=0
-            self.restoring_config=False
             if self.references:self.reference_volume=self.volumes[self.objects.currentIndex()].signature
             self.object_changed()
+            if self.pending_roi_context:
+                if self.pending_roi_context==self.roi_context():
+                    self.confirmed_roi_context=self.pending_roi_context
+                    self.roi_status.setText('ROI confirmada para este objeto y estos logs. Selección visual, no validación automática.')
+                self.pending_roi_context=None
+            self.restoring_config=False
             self.update_coverage()
             self.status.setText('Proyecto leído. '+('Objetos omitidos: '+'; '.join(errors) if errors else ''))
             QTimer.singleShot(150,self.build_3d)
@@ -452,11 +469,17 @@ class Window(QWidget):
     def object_changed(self):
         k=self.objects.currentIndex()
         if 0<=k<len(self.volumes):
+            self.invalidate_roi()
+            self.display_pending=True
+            self.preserve_loaded_contrast=self.restoring_config
             v=self.volumes[k];self.info.setText('%s · %s vóxeles · paso %s mm. Volumen completo, sin máscaras de análisis.'%(v.name,' × '.join(map(str,v.grid)),', '.join('%.6f'%x for x in v.spacing)))
             if self.reference_volume is not None and v.signature!=self.reference_volume:self.clear_references()
             if hasattr(self,'viewer'):
                 self.viewer.ready=False
-            self.manual_z=None;self.live_request+=1;self.live_result=None
+            # Start inside the CT, rather than at an oblique bounding-box corner.
+            # This browsing position does not change the layer-to-Z mapping.
+            lo,hi=scene_z_range(v)
+            self.manual_z=(lo+hi)/2;self.live_request+=1;self.live_result=None
             self.pending_references=[None,None]
             self.pending_info.setText('Identifique dos cortes para calibrar la numeración.')
             if hasattr(self,'live_image'):self.live_image.clear();self.live_image.setText('Cargando objeto…')
@@ -544,15 +567,62 @@ class Window(QWidget):
         if self.live_result:
             pix=QPixmap(self.live_result['path']);self.live_image.setPixmap(pix.scaled(self.live_image.size(),Qt.KeepAspectRatio,Qt.SmoothTransformation))
 
-    def get_pulse_settings(self):
+    def roi_context(self):
+        v=self.current_volume()
+        return {'project':str(Path(v.project).resolve()),'volume_name':v.name,
+                'signature':v.signature,'matrix':v.matrix,'grid':v.grid,'spacing':v.spacing,
+                'logs':str(Path(self.logs.text()).expanduser().resolve()),
+                'roi':[f.value() for f in self.pulse_roi_fields]}
+
+    def roi_confirmed(self):
+        try:return self.confirmed_roi_context is not None and self.confirmed_roi_context==self.roi_context()
+        except ValueError:return False
+
+    def invalidate_roi(self):
+        self.confirmed_roi_context=None
+        if hasattr(self,'roi_status'):self.roi_status.setText('ROI pendiente: seleccione la muestra antes de mostrar pulsos.')
+        if hasattr(self,'pulse_image'):self.request_pulses()
+
+    def confirm_roi(self):
+        try:
+            self.current_volume();self.get_pulse_settings(require_confirmed=False)
+            self.confirmed_roi_context=self.roi_context()
+        except ValueError as exc:self.error(str(exc));return
+        self.roi_status.setText('ROI confirmada para este objeto y estos logs. Selección visual, no validación automática.')
+        self.request_pulses()
+
+    def choose_roi(self):
+        try:self.current_volume()
+        except ValueError as exc:self.error(str(exc));return
+        logs=self.logs.text();layer=self.pulse_layer.value();v=self.current_volume()
+        def done(overview):
+            # The modal selector starts after the worker's finished signal.
+            def select():
+                try:
+                    if self.current_volume() is not v or self.logs.text()!=logs:return
+                except ValueError:return
+                dialog=RoiDialog(overview,self)
+                if dialog.exec() and dialog.roi:
+                    for field,value in zip(self.pulse_roi_fields,dialog.roi):field.setValue(value)
+                    self.confirm_roi()
+            QTimer.singleShot(0,select)
+        self.run_job(lambda progress,cancel:log_overview(logs,layer,cancel),done)
+
+    def get_pulse_settings(self,require_confirmed=True):
+        if require_confirmed and not self.roi_confirmed():
+            raise ValueError('ROI pendiente: seleccione la muestra antes de mostrar pulsos.')
         xmin,xmax,ymin,ymax=[field.value() for field in self.pulse_roi_fields]
         extracted=self.hidden_settings.get('extracted','') or str(ROOT/'raw data/PhilipsNNApproach/rve_pipeline/data/layers')
         s=Settings(first=1,last=self.total_layers.value(),total_layers=self.total_layers.value(),
                    logs=self.logs.text(),extracted=extracted,xmin=xmin,xmax=xmax,ymin=ymin,ymax=ymax,language=self.language)
-        s.validate();return s
+        s.validate(check_image_size=False);return s
 
     def request_pulses(self):
         self.pulse_request+=1;self.pulse_result=None
+        if not self.roi_confirmed():
+            self.pulse_timer.stop();self.pulse_image.clear()
+            self.pulse_image.setText('ROI pendiente: seleccione la muestra antes de mostrar pulsos.')
+            self.pulse_title.setText('Seleccione la ROI en el paso 2.');return
         self.pulse_image.clear();self.pulse_image.setText('Actualizando figura de pulsos…')
         self.pulse_title.setText('Log solicitado: capa %d'%self.pulse_layer.value())
         self.pulse_timer.start(180)
@@ -601,26 +671,42 @@ class Window(QWidget):
         if self.worker is not None:return
         try:v=self.current_volume();s=self.get_settings();threshold=self.mesh_threshold.value()
         except Exception as e:self.error(str(e));return
+        initialise=self.display_pending;preserve_contrast=self.preserve_loaded_contrast
         def work(progress,cancel):
             data=load_volume(v,CACHE,s.byte_order,progress,cancel)
             if cancel():raise Cancelled()
+            levels=initial_display(data) if initialise else None
             progress('Construyendo superficie 3D reducida…')
-            return surface_mesh(data,v,threshold)
+            mesh=surface_mesh(data,v,levels[0] if levels else threshold)
+            return mesh,levels
         def done(result):
-            vertices,faces,stride=result
+            try:current=self.current_volume()
+            except ValueError:return
+            if current is not v:return
+            mesh,levels=result
+            if levels:
+                self.mesh_threshold.setValue(levels[0])
+                if not preserve_contrast:
+                    for key,value in zip(['black','white'],levels[1:]):
+                        self.fields[key].blockSignals(True)
+                        self.fields[key].setValue(value)
+                        self.fields[key].blockSignals(False)
+                self.display_pending=False
+                self.preserve_loaded_contrast=False
+            vertices,faces,stride=mesh
             self.viewer.set_mesh(vertices,faces,v.name,stride);self.update_cut_plane();self.tabs.setCurrentIndex(0)
             self.status.setText('Objeto 3D cargado · arrastre para girar · el plano amarillo indica la capa seleccionada.')
             self.request_pulses()
         self.run_job(work,done)
 
     def preview(self):
-        try:v=self.current_volume();s=self.get_settings();layer=self.preview_layer.value()
+        try:v=self.current_volume();s=self.get_settings();self.get_pulse_settings();layer=self.preview_layer.value()
         except Exception as e:self.error(str(e));return
         def work(progress,cancel):
             data=load_volume(v,CACHE,s.byte_order,progress,cancel)
             if cancel():raise Cancelled()
             progress('Extrayendo CT y leyendo disparos…')
-            im,meta=sample(v,data,s,layer);x,y,source=shots(layer,s)
+            im,meta=sample(v,data,s,layer);x,y,source=shots(layer,specimen_settings(s),cancel)
             comp=Path(self.temp.name)/'comparison.png';ct=Path(self.temp.name)/'ct.png'
             comparison(im,meta,x,y,comp);Image.fromarray(visible(im,s)).save(str(ct))
             return dict(comparison=str(comp),ct=str(ct),meta=meta,count=len(x),source=source)
@@ -643,7 +729,9 @@ class Window(QWidget):
 
     def export(self):
         if self.worker is not None:return
-        try:v=self.current_volume();s=self.get_settings()
+        try:
+            v=self.current_volume();s=self.get_settings()
+            if self.comparisons.isChecked():self.get_pulse_settings()
         except Exception as e:self.error(str(e));return
         base=Path(self.output.text()).expanduser().resolve()
         output=base/('capas_'+datetime.now().strftime('%Y%m%d_%H%M%S_%f'))
@@ -677,7 +765,8 @@ class Window(QWidget):
         try:s=self.get_settings()
         except Exception as e:self.error(str(e));return
         p,_=QFileDialog.getSaveFileName(self,'Guardar configuración',str(ROOT/'ct_export/gui_config.json'),'JSON (*.json)')
-        if p:Path(p).write_text(json.dumps({'project':self.project.text(),'volume_name':self.objects.currentText(),'settings':s.__dict__},indent=2))
+        if p:Path(p).write_text(json.dumps({'project':self.project.text(),'volume_name':self.objects.currentText(),'settings':s.__dict__,
+                                          'roi_context':self.confirmed_roi_context if self.roi_confirmed() else None},indent=2))
 
     def load_settings(self):
         p,_=QFileDialog.getOpenFileName(self,'Cargar configuración',str(ROOT/'ct_export'),'JSON (*.json)')
@@ -696,6 +785,7 @@ class Window(QWidget):
             self.step_mode.setCurrentIndex({'domain':0,'expected':1,'calibrated':2}[s.step_mode])
             self.direction.setCurrentIndex(0 if s.direction==1 else 1)
             self.byte_order.setCurrentIndex(0 if s.byte_order=='little' else 1)
+            self.pending_roi_context=cfg.get('roi_context')
             self.logs.setText(s.logs);self.project.setText(cfg['project']);self.restoring_config=True;self.desired_volume=cfg.get('volume_name','');self.inspect()
             self.preview_layer.setValue(1)
             self.heights_changed()

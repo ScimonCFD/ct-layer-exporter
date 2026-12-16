@@ -12,7 +12,7 @@ def pulse_figure(layer,settings,output,cancel=lambda:False):
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     if cancel():raise Cancelled()
-    settings.validate()
+    settings.validate(check_image_size=False)
     output=Path(output);output.mkdir(parents=True,exist_ok=True)
     x,y,source=shots(layer,settings,cancel)
     if cancel():raise Cancelled()

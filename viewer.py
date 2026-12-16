@@ -12,6 +12,30 @@ from PySide6.QtCore import Qt, QEvent
 from i18n import translate
 
 
+def initial_display(data, max_axis=128):
+    """Estimate display levels from a bounded sample, without altering CT data."""
+    stride=max(1,int(np.ceil(max(data.shape)/max_axis)))
+    coarse=np.asarray(data[::stride,::stride,::stride])
+    lo,hi=float(coarse.min()),float(coarse.max())
+    if hi <= lo:
+        raise ValueError('El umbral 3D debe estar entre %.1f y %.1f.'%(lo,hi))
+    # Otsu's between-class variance separates air/background from material.
+    hist,edges=np.histogram(coarse,bins=256,range=(lo,hi))
+    centres=(edges[:-1]+edges[1:])/2
+    weight=np.cumsum(hist,dtype=float)
+    moment=np.cumsum(hist*centres)
+    denominator=weight[:-1]*(weight[-1]-weight[:-1])
+    score=np.full(len(denominator),-1.,dtype=float)
+    valid=denominator>0
+    score[valid]=(moment[-1]*weight[:-1][valid]-moment[:-1][valid]*weight[-1])**2/denominator[valid]
+    # Use the middle of an equally good plateau (e.g. a two-level volume).
+    best=np.flatnonzero(np.isclose(score,score.max(),rtol=1e-10,atol=0))
+    threshold=float(centres[best[len(best)//2]])
+    black,white=map(float,np.percentile(coarse,[1,99.5]))
+    if white<=black:black,white=lo,hi
+    return threshold,black,white
+
+
 def surface_mesh(data, volume, threshold, max_axis=128):
     """Preview only: downsample without changing exported voxel data."""
     stride=max(1,int(np.ceil(max(data.shape)/max_axis)))

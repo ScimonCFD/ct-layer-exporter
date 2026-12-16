@@ -86,7 +86,7 @@ Use **Previous / Next** or select a step directly. Going back preserves the cali
 **64-bit Windows 10/11. No separate Python or VGSTUDIO MAX installation is required.**
 
 1. Open the [latest release](https://github.com/ScimonCFD/ct-layer-exporter/releases/latest).
-2. Download `CT-Layer-Exporter-1.0.0-Windows-x64-Setup.exe`.
+2. Download `CT-Layer-Exporter-1.1.0-Windows-x64-Setup.exe`.
 3. Run the installer and open **CT Layer Exporter** from the Start menu.
 
 Installation is per user, with an optional desktop shortcut. A **Portable.zip** edition is also available: extract the entire archive and open `CTLayerExporter.exe`.
@@ -132,9 +132,13 @@ This is **not a universal VGL importer**: analysis masks, oblique native grids a
 
 ### Select the specimen ROI
 
-The third panel filters points using a rectangular region in **machine coordinates**, independently of the CT coordinate system. The initial values used for this specimen are X `[-42.2, -26.7]` and Y `[39, 46]` mm. **Review these for each specimen**: the application does not infer the ROI from the scan.
+**ROI** stands for **Region of Interest**. In this tool it is the rectangle enclosing the specimen’s laser points within the full machine log. Its four bounds are minimum X, maximum X, minimum Y and maximum Y in millimetres, in machine coordinates. Only points within this rectangle are included; it does not crop the CT volume or establish layer correspondence.
 
-Here, ‘pulses’ refers to demanded laser positions with recorded power greater than zero. These are log samples, not measurements of consolidated material. Z calibration does not register X/Y automatically; an overlay requires a suitable CT-to-machine transformation.
+The third panel filters points using a rectangular region in **machine coordinates**, independently of the CT coordinate system. **There is no automatically selected specimen ROI.** In step 2, choose a recognisable **Log layer**, open **Select ROI in the full log view…**, draw a rectangle around the specimen and choose **Use this region for the specimen**. Alternatively, enter the four bounds and click **Confirm ROI for this object**. The full view displays a bounded representative sample; subsequent figures and exports filter the complete source records.
+
+Pulses and CT/log comparisons remain unavailable until the ROI is confirmed. Changing the object, project path, log folder or ROI bounds invalidates the confirmation. A saved configuration restores it only for the same object and log folder. Older configurations require confirmation. **Similar-looking specimens can remain ambiguous:** use the build layout or specimen records to identify the correct region; the tool does not infer physical identity from the scan. CT-only export remains available without a log ROI.
+
+Here, ‘pulses’ refers to demanded laser positions with recorded power greater than zero. These are log samples, not measurements of consolidated material. Z calibration does not register X/Y automatically. Comparison figures show CT and log points in separate panels at the same millimetre scale; no overlay is generated.
 
 ## Exported files
 
@@ -142,7 +146,7 @@ Here, ‘pulses’ refers to demanded laser positions with recorded power greate
 capas_<timestamp>/
 ├── PNG/                     Display slices using the selected contrast
 ├── TIFF16/                  Resampled 16-bit intensities
-├── comparaciones/           CT + points + overlay, when requested and a log is available
+├── comparaciones/           CT and selected-ROI points in separate panels
 ├── configuracion.json       Sources, geometry and references
 ├── correspondencias.csv     Layer number → Z, output paths and status
 └── estado.json              Complete, cancelled or failed export status

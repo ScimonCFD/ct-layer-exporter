@@ -72,7 +72,7 @@ class Settings:
     pulse_roi: list = field(default_factory=lambda: [-42.2,-26.7,39.0,46.0])
     language: str = 'es'
 
-    def validate(self):
+    def validate(self, check_image_size=True):
         numbers = [v for v in asdict(self).values() if isinstance(v, (int, float))]
         if not all(np.isfinite(numbers)):
             raise ValueError('Los parámetros deben ser finitos.')
@@ -86,7 +86,7 @@ class Settings:
             raise ValueError('Sentido u orden de bytes inválido.')
         if self.total_layers < 2 or self.expected_layer_step <= 0 or self.step_mode not in ['expected','domain','calibrated']:
             raise ValueError('Número total de capas o espesor esperado inválido.')
-        if (self.xmax-self.xmin)*(self.ymax-self.ymin)/self.pixel**2 > 16000000:
+        if check_image_size and (self.xmax-self.xmin)*(self.ymax-self.ymin)/self.pixel**2 > 16000000:
             raise ValueError('Demasiados píxeles: aumente el paso de imagen.')
 
     def z(self, layer):
@@ -344,23 +344,38 @@ def shots(layer, settings, cancel=lambda:False):
     return np.array(xs), np.array(ys), str(source)
 
 
+def specimen_settings(settings):
+    roi=settings.pulse_roi
+    if len(roi)!=4 or not np.all(np.isfinite(roi)):
+        raise ValueError('ROI inválida: indique cuatro coordenadas finitas.')
+    result=replace(settings,xmin=roi[0],xmax=roi[1],ymin=roi[2],ymax=roi[3])
+    # Pixel limits concern CT resampling, not the size of the machine ROI.
+    if result.xmin>=result.xmax or result.ymin>=result.ymax:
+        raise ValueError('El recorte X/Y debe tener dimensiones positivas.')
+    return result
+
+
 def comparison(image, meta, x, y, path):
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     s = Settings(**meta['settings'])
     fig = Figure(figsize=(13, 3.8), dpi=110)
     canvas = FigureCanvasAgg(fig)
-    axs = fig.subplots(1, 3)
+    axs = fig.subplots(1, 2)
     extent = [s.xmin, s.xmin+image.shape[1]*s.pixel, s.ymax-image.shape[0]*s.pixel, s.ymax]
-    for ax in [axs[0], axs[2]]:
-        ax.imshow(visible(image, s), cmap='gray', vmin=0, vmax=255, extent=extent)
-    for ax in axs[1:]:
-        ax.scatter(x, y, s=.5, c='deepskyblue' if ax is axs[2] else 'black', alpha=.65)
-    for ax, title in zip(axs, ['CT', 'Coordenadas demandadas en log', 'Superposición']):
+    axs[0].imshow(visible(image, s), cmap='gray', vmin=0, vmax=255, extent=extent)
+    axs[1].scatter(x,y,s=.5,c='black',alpha=.65)
+    roi=specimen_settings(s)
+    # Separate coordinate frames: a Z calibration is not an X/Y registration.
+    width=max(s.xmax-s.xmin,roi.xmax-roi.xmin)
+    height=max(s.ymax-s.ymin,roi.ymax-roi.ymin)
+    for ax, title, bounds in zip(axs, ['CT','Coordenadas demandadas en log'],[s,roi]):
         title=translate(title,s.language)
-        ax.set_title(title); ax.set_xlim(s.xmin, s.xmax); ax.set_ylim(s.ymin, s.ymax)
-        ax.set_aspect('equal'); ax.set_xlabel(translate('Máquina X (mm)',s.language))
-    axs[0].set_ylabel(translate('Máquina Y (mm)',s.language))
+        cx,cy=(bounds.xmin+bounds.xmax)/2,(bounds.ymin+bounds.ymax)/2
+        ax.set_title(title);ax.set_xlim(cx-width/2,cx+width/2);ax.set_ylim(cy-height/2,cy+height/2)
+        ax.set_aspect('equal')
+    axs[0].set_xlabel(translate('CT X (mm)',s.language));axs[0].set_ylabel(translate('CT Y (mm)',s.language))
+    axs[1].set_xlabel(translate('Máquina X (mm)',s.language));axs[1].set_ylabel(translate('Máquina Y (mm)',s.language))
     fig.suptitle(translate('Capa %d — CT Z=%.4f mm — correspondencia configurada, pendiente de validación',s.language) % (meta['layer'], meta['ct_scene_z_mm']), fontsize=10)
     fig.tight_layout()
     canvas.print_png(str(path))
@@ -401,7 +416,7 @@ def export_series(volume, data, s, output, with_comparisons, progress, cancel, o
                 Image.fromarray(visible(im, s)).save(str(output/png))
                 row.update(png=png, tiff=tif, inside_fraction=meta['inside_volume_fraction'])
                 if with_comparisons:
-                    x, y, source = shots(layer, s)
+                    x, y, source = shots(layer, specimen_settings(s), cancel)
                     row.update(shot_source=source, shot_count=len(x))
                     if source:
                         comp = 'comparaciones/'+name+'.png'

@@ -131,6 +131,16 @@ class GeometryTests(unittest.TestCase):
                 export_series(self.v,self.data,self.s,p,False,lambda s:None,lambda:True)
             self.assertEqual(json.loads((p/'estado.json').read_text())['status'],'CANCELLED')
 
+    def test_comparison_filters_machine_roi_instead_of_ct_envelope(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'Packet data for layer 1, laser 4.txt').write_text('Demand X\tDemand Y\tDemand laser power (mean)\n-40\t42\t100\n0\t0\t100\n')
+            self.s.logs=tmp;self.s.last=1;self.s.pulse_roi=[-42.2,-26.7,39,46]
+            export_series(self.v,self.data,self.s,root/'out',True,lambda text:None,lambda:False)
+            with (root/'out/correspondencias.csv').open() as f:row=next(csv.DictReader(f))
+            self.assertEqual(row['shot_count'],'1')
+            self.assertTrue((root/'out'/row['comparison']).is_file())
+
     def test_progress_counts_finished_rows_including_outside_planes(self):
         self.s.last=4
         events=[]

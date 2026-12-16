@@ -21,6 +21,7 @@ def main():
             from engine import Settings,Volume,sample
             from pulses import pulse_figure
             from viewer import surface_mesh
+            from roi import log_overview,RoiDialog
             from version import __version__
             import numpy as np
             app=QApplication([]);window=Window()
@@ -38,8 +39,14 @@ def main():
             window.viewer.set_mesh(vertices,faces,'Smoke test',stride)
             window.viewer.set_cut(settings,1);window.viewer.canvas.draw()
             pulse_figure(1,settings,target.parent/'smoke-figures')
+            logs=target.parent/'smoke-logs';logs.mkdir(exist_ok=True)
+            (logs/'Packet data for layer 1, laser 4.txt').write_text('Demand X\tDemand Y\tDemand laser power (mean)\n-40\t42\t100\n15\t-20\t100\n')
+            overview=log_overview(logs,1);assert overview['count']==2
+            selector=RoiDialog(overview);selector.canvas.draw()
+            assert selector.roi is None and not selector.use.isEnabled()
+            selector.close()
             app.processEvents();window.close()
-            target.write_text(json.dumps({'status':'ok','version':__version__,'languages':labels,'checks':['GUI','workflow','CT slice','3D mesh','pulse figure']},indent=2))
+            target.write_text(json.dumps({'status':'ok','version':__version__,'languages':labels,'checks':['GUI','workflow','CT slice','3D mesh','pulse figure','full-log ROI selector']},indent=2))
             return 0
         except BaseException:
             target.write_text(traceback.format_exc());return 1

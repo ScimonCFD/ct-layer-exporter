@@ -15,6 +15,17 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - name: Verify the tested build matches this release source
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_RUN_ID: ${{ inputs.run_id }}
+        run: |
+          $build = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:BUILD_RUN_ID" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect build run' }
+          if ($build.conclusion -ne 'success' -or $build.path -ne '.github/workflows/windows.yml') { throw 'A successful Windows installer build is required' }
+          $commit = (git rev-parse HEAD).Trim()
+          if ($build.head_sha -ne $commit) { throw 'Build source does not match the release source' }
       - uses: actions/download-artifact@v5
         with:
           name: CT-Layer-Exporter-Windows-x64

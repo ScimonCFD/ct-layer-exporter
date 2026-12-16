@@ -886,5 +886,77 @@
   "Las capas fuera del CT se registran en el CSV sin imagen.": {
     "en": "Layers outside the CT are recorded in the CSV without images.",
     "it": "Gli strati esterni al CT vengono registrati nel CSV senza immagini."
+  },
+  "Elegir ROI en la vista completa del log…": {
+    "en": "Select ROI in the full log view…",
+    "it": "Seleziona ROI nella vista completa del log…"
+  },
+  "Confirmar ROI para este objeto": {
+    "en": "Confirm ROI for this object",
+    "it": "Conferma ROI per questo oggetto"
+  },
+  "ROI pendiente: seleccione la muestra antes de mostrar pulsos.": {
+    "en": "ROI required: select the specimen before displaying laser points.",
+    "it": "ROI richiesta: selezionare il campione prima di mostrare i punti laser."
+  },
+  "ROI confirmada para este objeto y estos logs. Selección visual, no validación automática.": {
+    "en": "ROI confirmed for this object and these logs. Visual selection, not automatic validation.",
+    "it": "ROI confermata per questo oggetto e questi log. Selezione visiva, non validazione automatica."
+  },
+  "Seleccione la ROI en el paso 2.": {
+    "en": "Select the ROI in step 2.",
+    "it": "Selezionare la ROI al passo 2."
+  },
+  "Sin puntos con láser encendido en esta capa.": {
+    "en": "No laser-on points in this layer.",
+    "it": "Nessun punto con laser acceso in questo strato."
+  },
+  "Elegir la muestra en el log": {
+    "en": "Select the specimen in the log",
+    "it": "Seleziona il campione nel log"
+  },
+  "Capa %d · %d puntos totales · %d puntos mostrados": {
+    "en": "Layer %d · %d total points · %d points displayed",
+    "it": "Strato %d · %d punti totali · %d punti visualizzati"
+  },
+  "Seleccione una región.": {
+    "en": "Select a region.",
+    "it": "Selezionare una regione."
+  },
+  "Usar esta región para la muestra": {
+    "en": "Use this region for the specimen",
+    "it": "Usa questa regione per il campione"
+  },
+  "ROI: X %.4f a %.4f mm; Y %.4f a %.4f mm": {
+    "en": "ROI: X %.4f to %.4f mm; Y %.4f to %.4f mm",
+    "it": "ROI: X da %.4f a %.4f mm; Y da %.4f a %.4f mm"
+  },
+  "ROI inválida: indique cuatro coordenadas finitas.": {
+    "en": "Invalid ROI: enter four finite coordinates.",
+    "it": "ROI non valida: inserire quattro coordinate finite."
+  },
+  "CT X (mm)": {
+    "en": "CT X (mm)",
+    "it": "CT X (mm)"
+  },
+  "CT Y (mm)": {
+    "en": "CT Y (mm)",
+    "it": "CT Y (mm)"
+  },
+  "CT y pulsos: comparación visual": {
+    "en": "CT and laser points: visual comparison",
+    "it": "CT e punti laser: confronto visivo"
+  },
+  "Guardar comparación CT y pulsos para cada capa": {
+    "en": "Save CT and laser-point comparison for every layer",
+    "it": "Salva il confronto CT e punti laser per ogni strato"
+  },
+  "ROI significa región de interés (Region of Interest): aquí es el rectángulo que delimita su muestra entre todos los puntos del log. Solo se usarán los puntos dentro del rectángulo. Se define con X mínima, X máxima, Y mínima e Y máxima, en coordenadas de la máquina; no son las coordenadas del CT. Cambiar de objeto o de carpeta de logs requiere confirmar la ROI de nuevo.": {
+    "en": "ROI means Region of Interest: here, the rectangle enclosing your specimen among all the log points. Only points inside the rectangle will be used. Its bounds are minimum X, maximum X, minimum Y and maximum Y in machine coordinates, not CT coordinates. Changing the object or log folder requires reconfirming the ROI.",
+    "it": "ROI significa regione di interesse (Region of Interest): qui è il rettangolo che delimita il campione fra tutti i punti del log. Verranno usati solo i punti al suo interno. I limiti sono X minima, X massima, Y minima e Y massima nelle coordinate della macchina, non del CT. Cambiando oggetto o cartella dei log occorre riconfermare la ROI."
+  },
+  "ROI = región de interés: el rectángulo que delimita su muestra en los puntos del log. Arrastre para dibujarlo. Puede ampliar con la barra de herramientas; desactive zoom/pan antes de seleccionar. La selección es visual y no identifica la muestra automáticamente.": {
+    "en": "ROI = Region of Interest: the rectangle enclosing your specimen in the log points. Drag to draw it. Use the toolbar to zoom; turn off zoom/pan before selecting. Selection is visual and does not identify the specimen automatically.",
+    "it": "ROI = regione di interesse: il rettangolo che delimita il campione nei punti del log. Trascinare per disegnarlo. Usare la barra per lo zoom; disattivare zoom/pan prima della selezione. La selezione è visiva e non identifica automaticamente il campione."
   }
 }
